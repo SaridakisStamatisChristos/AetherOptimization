@@ -71,7 +71,7 @@ def _status(result,linear=False):
     if "maximum number" in msg or "iteration limit" in msg or "iterations reached" in msg: return "iteration_limit"
     return "numerical_error"
 
-def solve(problem,request=None):
+def solve(problem,request=None,*,on_event=None):
     if not isinstance(problem,ProblemSpec):
         problem=ProblemSpec.model_validate(problem)
     p=problem.snapshot()
@@ -91,17 +91,21 @@ def solve(problem,request=None):
     o=p.objectives[0]; s=1 if o.sense=="min" else -1
     lo,hi=numeric_bounds(p); n=len(lo)
     ev=Evaluator(p); best=None; bestval=np.inf; best_report=None; seq=0
-    trace=out["trace"];best_event=None;last_value=None;last_x=None
+    trace=out["trace"];best_event=None;last_value=None;last_x=None;trace_bytes=0
     def event(kind,x=None,value=None):
-        nonlocal seq,best_event
+        nonlocal seq,best_event,trace_bytes
         seq+=1
         coords=None if x is None else np.asarray(x,dtype=float)
         v=dict(seq=seq,elapsed=time.monotonic()-start,kind=kind,x=None if coords is None or not np.all(np.isfinite(coords)) else coords.tolist(),objective=_finite(value),provenance="adapter")
         if kind=="incumbent":best_event=v
-        if len(trace)<req.max_trace_rows: trace.append(v)
-        else:
-            # First and latest are retained; sequence gaps expose truncation.
+        size=len(canonical_bytes(v))
+        if len(trace)<req.max_trace_rows and trace_bytes+size<=8*1024**2:
+            trace.append(v);trace_bytes+=size
+        elif trace:
             trace[-1]=v
+        if on_event is not None:
+            import copy
+            on_event(copy.deepcopy(v))
     def budget():
         if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
         if out["counts"]["objective"] is not None and out["counts"]["objective"]>=req.max_evaluations: raise BudgetExceeded("evaluation_limit")

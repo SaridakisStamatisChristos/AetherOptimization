@@ -9,7 +9,8 @@ from .gallery import examples,load_example
 from .model import ProblemSpec,SolveRequest,strict_loads
 from .solver import capabilities
 from .jobs import JobManager
-from .render import figure_bytes
+from .render import figure_bytes,plot_data
+from .project import pack_run,unpack_run
 
 def create_app(port=8767):
     nonce=secrets.token_urlsafe(32);manager=JobManager()
@@ -87,6 +88,36 @@ def create_app(port=8767):
     def cancel(id:str):
         try:return manager.cancel(id)
         except KeyError:raise HTTPException(404)
+    @app.get("/api/v1/jobs/{id}/events")
+    def events(id:str,after:int=0):
+        try:return manager.events(id,max(0,after))
+        except KeyError:raise HTTPException(404)
+    @app.get("/api/v1/jobs/{id}/project")
+    def project(id:str):
+        try:
+            state=manager.get(id)
+            if state["result"] is None or state["kind"]!="solve":raise HTTPException(409,"no scalar result")
+            return Response(pack_run(manager.jobs[id]["model"],state["result"]),media_type="application/zip",headers={"Content-Disposition":"attachment; filename=aether-run.zip"})
+        except KeyError:raise HTTPException(404)
+        except ValueError as exc:raise HTTPException(422,str(exc))
+    @app.post("/api/v1/projects/import")
+    async def project_import(request:Request):
+        raw=bytearray()
+        async for part in request.stream():
+            raw.extend(part)
+            if len(raw)>64*1024**2:raise HTTPException(413,"archive size limit")
+        try:
+            p,r=unpack_run(bytes(raw))
+            return {"model":p.model_dump(mode="json"),"result":r,"warning":"Imported historical claim; only original-model feasibility rechecked, certificate not recertified."}
+        except (ValueError,KeyError,TypeError) as exc:raise HTTPException(422,str(exc))
+    @app.get("/api/v1/jobs/{id}/data")
+    def data(id:str,kind:str="convergence"):
+        try:
+            state=manager.get(id)
+            if state["result"] is None or state["kind"]!="solve":raise HTTPException(409,"no scalar result")
+            return plot_data(manager.jobs[id]["model"],state["result"],kind)
+        except KeyError:raise HTTPException(404)
+        except ValueError as exc:raise HTTPException(422,str(exc))
     @app.get("/api/v1/jobs/{id}/plot")
     def plot(id:str,kind:str="convergence",format:str="svg"):
         try:

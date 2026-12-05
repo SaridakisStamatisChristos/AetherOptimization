@@ -1,9 +1,16 @@
 """Immutable content-addressed snapshots and neutral exchange."""
 import hashlib
+import io
+import json
+import stat
+import uuid
+import zipfile
 import os
 from pathlib import Path
 import tempfile
 from .model import ProblemSpec,canonical_bytes,strict_loads
+from .result import ResultContract
+from .verify import verify
 
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
@@ -21,6 +28,7 @@ def json_write(path,data):write_atomic(path,canonical_bytes(data))
 
 def save_run(directory,model,result):
     root=Path(directory);model=model.snapshot()
+    ResultContract.model_validate(result)
     if result["model_hash"]!=model.model_hash:raise ValueError("run model mismatch")
     root.mkdir(parents=True,exist_ok=False)
     files={"model.json":canonical_bytes(model.model_dump(mode="json")),"result.json":canonical_bytes(result)}
@@ -41,6 +49,7 @@ def load_run(directory):
     data={name:read(name) for name in manifest["files"]}
     if any(digest(raw)!=manifest["files"][name] for name,raw in data.items()):raise ValueError("run hash mismatch")
     p=ProblemSpec.model_validate(strict_loads(data["model.json"]));r=strict_loads(data["result.json"])
+    ResultContract.model_validate(r)
     if p.model_hash!=manifest["model_hash"] or r["model_hash"]!=p.model_hash or r["run_id"]!=manifest["run_id"]:raise ValueError("run identity mismatch")
     return p,r
 
@@ -59,3 +68,79 @@ def import_exchange(directory):
     manifest=strict_loads((root/"manifest.json").read_bytes())
     if meta["files"]!=manifest["files"]:raise ValueError("exchange hashes mismatch")
     return model,result
+
+def _checked_model_run(model,result):
+    ResultContract.model_validate(result)
+    if result["model_hash"]!=model.model_hash:raise ValueError("run model mismatch")
+    if result["candidate_state"]=="feasible":
+        from .model import SolveRequest
+        t=SolveRequest.model_validate(result["request"]).tolerances
+        report=verify(model,result["candidate"]["x"],t)
+        if report["state"]!="feasible" or report["objective_values"]!=result["candidate"]["objective_values"]:
+            raise ValueError("imported candidate fails original-model verification")
+    return model,result
+
+def pack_run(model,result):
+    """Portable bounded ZIP; historical certificate is not recertified by import."""
+    _checked_model_run(model,result)
+    data={"model.json":canonical_bytes(model.model_dump(mode="json")),"result.json":canonical_bytes(result)}
+    manifest={"schema_version":"1.0","model_hash":model.model_hash,"run_id":result["run_id"],"files":{k:digest(v) for k,v in data.items()}}
+    data["manifest.json"]=canonical_bytes(manifest)
+    if sum(map(len,data.values()))>64*1024**2:raise ValueError("archive size cap")
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        for name,raw in data.items():z.writestr(name,raw)
+    return stream.getvalue()
+
+def unpack_run(raw):
+    if len(raw)>64*1024**2:raise ValueError("archive size cap")
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            infos=z.infolist()
+            allowed={"model.json","result.json","manifest.json"}
+            if len(infos)!=3 or {i.filename for i in infos}!=allowed:raise ValueError("unexpected, duplicate or unsafe archive entry")
+            if sum(i.file_size for i in infos)>64*1024**2:raise ValueError("expanded archive size cap")
+            data={}
+            for i in infos:
+                if i.is_dir() or stat.S_ISLNK(i.external_attr>>16) or i.flag_bits&1:raise ValueError("unsafe archive entry")
+                with z.open(i) as f:
+                    payload=f.read(i.file_size+1)
+                    if len(payload)!=i.file_size:raise ValueError("archive size mismatch")
+                    data[i.filename]=payload
+    except (zipfile.BadZipFile,RuntimeError) as exc:raise ValueError("invalid project archive") from exc
+    manifest=strict_loads(data.pop("manifest.json"))
+    if manifest.get("schema_version")!="1.0" or set(manifest.get("files",{}))!=set(data):raise ValueError("unsupported archive manifest")
+    if any(digest(raw)!=manifest["files"][name] for name,raw in data.items()):raise ValueError("archive digest mismatch")
+    p=ProblemSpec.model_validate(strict_loads(data["model.json"]));r=strict_loads(data["result.json"])
+    if p.model_hash!=manifest["model_hash"] or r["run_id"]!=manifest["run_id"]:raise ValueError("archive identity mismatch")
+    return _checked_model_run(p,r)
+
+class ProjectStore:
+    """One-writer local content-addressed store; recover from committed manifests."""
+    def __init__(self,root):
+        self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True)
+        if self.root.is_symlink():raise ValueError("symlink project")
+        for name in ("models","runs"):
+            p=self.root/name;p.mkdir(exist_ok=True)
+            if p.is_symlink():raise ValueError("symlink store")
+    def save_model(self,p):
+        p=p.snapshot()
+        path=self.root/"models"/(p.model_hash+".json")
+        if path.is_symlink():raise ValueError("symlink model")
+        raw=canonical_bytes(p.model_dump(mode="json"))
+        if path.exists():
+            if path.read_bytes()!=raw:raise ValueError("model hash collision or corruption")
+        else:write_atomic(path,raw)
+        return p.model_hash
+    def save_result(self,p,r):
+        self.save_model(p)
+        key=uuid.UUID(hex=r["run_id"]).hex
+        return save_run(self.root/"runs"/key,p,r)
+    def recover(self):
+        valid=[];rejected=[]
+        for path in sorted((self.root/"runs").iterdir()):
+            try:
+                p,r=load_run(path);_checked_model_run(p,r)
+                valid.append({"run_id":r["run_id"],"model_hash":p.model_hash,"revision":p.revision})
+            except (OSError,ValueError,KeyError,TypeError) as exc:rejected.append({"path":path.name,"reason":str(exc)})
+        return {"committed":valid,"rejected":rejected}
