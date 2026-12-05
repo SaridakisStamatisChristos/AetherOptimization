@@ -15,4 +15,4 @@ def test_independent_pair_covering_with_explicit_budget():
     assert r["termination"]=="completed"
     assert r["candidate_state"]=="feasible"
     assert abs(r["candidate"]["objective_values"][0]-n//2)<1e-7
-    assert np.min(np.asarray(r["candidate"]["point"]).reshape(-1,2).sum(axis=1))>=1-1e-7
+    assert np.min(np.asarray(r["candidate"]["x"]).reshape(-1,2).sum(axis=1))>=1-1e-7
