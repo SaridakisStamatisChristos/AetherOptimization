@@ -28,12 +28,39 @@
       "scope": "Ubuntu scoped scientific-core",
       "result": "PASS",
       "note": "Does not execute browser qualification."
+    },
+    {
+      "revision": "d210c01ae847997a358fb0e4b0289b07b21bad13",
+      "workflow": 47494481042,
+      "scope": "Prior repaired native Python 3.12 Ubuntu/Windows, not integrated candidate",
+      "result": "PASS",
+      "artifacts": [
+        15921729564
+      ]
+    },
+    {
+      "revision": "1ab03b788e9c196a76c7953bb8123beef6a51505",
+      "workflow": 47496183064,
+      "scope": "Scoped scientific core after certificate closure",
+      "result": "PASS"
+    },
+    {
+      "revision": "acc536dc2e05276efa15cac894a50821429f5c06",
+      "workflow": 47496730603,
+      "scope": "Scoped lifecycle closure",
+      "result": "PASS"
+    },
+    {
+      "revision": "1d9fd4408655c1207d0dcb2722d1369361ea0455",
+      "workflow": 47497000376,
+      "scope": "Scoped licensed candidate build",
+      "result": "PASS"
     }
   ],
   "blockers": [
-    "Full native matrix not observed at ledger creation",
-    "No owner-selected repository license; dependency license inventory not cleared",
-    "Partial requirement coverage detailed in requirements.json",
+    "Integrated exact-candidate native matrix pending",
+    "Per-requirement acceptance reconciliation pending; all 30 initial packages remain PARTIAL until verified",
+    "Third-party binary redistribution review remains required; source MIT license selected under owner licensing instruction",
     "No independent multi-agent runtime attestation; repository connector used due to sandbox DNS"
   ]
 }

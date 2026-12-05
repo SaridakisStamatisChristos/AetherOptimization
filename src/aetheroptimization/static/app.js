@@ -68,10 +68,11 @@ async function poll(){
 function showEvent(){ $("event").textContent=JSON.stringify(run?.trace?.[Number($("timeline").value)]??null,null,2)}
 async function render(){
   if(!current||!run||!run.trace)return;
-  const url="/api/v1/jobs/"+current+"/plot?"+plotQuery("svg");
-  const r=await fetch(url);if(!r.ok)throw Error("Figure unavailable for this model");
+  const id=current,url="/api/v1/jobs/"+id+"/plot?"+plotQuery("svg");
+  const r=await fetch(url);if(current!==id)return;if(!r.ok)throw Error("Figure unavailable for this model");
+  const blob=await r.blob();if(current!==id)return;
   const img=$("figure");if(img.src.startsWith("blob:"))URL.revokeObjectURL(img.src);
-  img.src=URL.createObjectURL(await r.blob());img.hidden=false;$("canvas").querySelector("p").hidden=true
+  img.src=URL.createObjectURL(blob);img.hidden=false;$("canvas").querySelector("p").hidden=true
 }
 function fail(e){$("errors").textContent=String(e);message("Action failed")}
 const bind=(id,fn)=>$(id).addEventListener("click",()=>Promise.resolve().then(fn).catch(fail));

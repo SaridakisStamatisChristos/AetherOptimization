@@ -94,11 +94,45 @@ def main():
                 page.locator("#plot").select_option("convergence")
                 # Exercise every gallery model through the actual editor and validator.
                 ids=[o.get_attribute("value") for o in page.locator("#gallery option").all()]
+                checks={"F01":("highs-lp",10),"F02":("highs-lp",3),"F03":("highs-lp","infeasible_reported"),"F04":("highs-lp","unbounded_reported"),"F05":("highs-milp",7),"F06":("highs-milp",1),"F07":("scalar-bounded",1),"F08":("bfgs",0),"F09":("lbfgsb",4),"F10":("slsqp",-1),"F11":("qp-small",1),"F12":(None,None),"F13":("differential-evolution","quality"),"F14":("pareto",None),"F15":("sweep",None),"F16":("highs-lp",1),"T01":("highs-lp",115)}
+                timings=[]
                 for id in ids:
                     page.locator("#gallery").select_option(id);page.click("#load")
                     expect(page.locator("#model")).to_have_value(re.compile(r'"id"\s*:\s*"'+re.escape(id)+'"'),timeout=10000)
                     page.click("#validate")
+                    expect(page.locator("#status")).to_have_text("Model validated",timeout=10000)
                     expect(page.locator("#errors")).to_have_text("",timeout=10000)
+                    method,expected=checks[id.split("-")[0]]
+                    if method is None:
+                        expect(page.locator('#method option[value="qp-small"]')).to_have_count(0)
+                        continue
+                    before=page.locator("#history option").count()
+                    start=time.perf_counter()
+                    if method in ("pareto","sweep"):
+                        page.locator("#values").fill("0,0.5,1" if method=="pareto" else "1,2,3,4,5")
+                        page.click("#"+method)
+                        expect(page.locator("#history option")).to_have_count(before+1,timeout=45000)
+                        expect(page.locator("#experimentview")).to_be_visible(timeout=10000)
+                        data=json.loads(page.locator("#experiment").text_content())
+                        assert isinstance(data,dict) and data
+                        page.screenshot(path=str(a.output/(id+".png")),full_page=True)
+                    else:
+                        page.locator("#method").select_option(method)
+                        page.locator("#iterations").fill("199" if expected=="quality" else "1000")
+                        page.locator("#budget").fill("4000" if expected=="quality" else "10000")
+                        page.click("#solve")
+                        expect(page.locator("#history option")).to_have_count(before+1,timeout=45000)
+                        if expected in ("infeasible_reported","unbounded_reported"):
+                            expect(page.locator("#termination")).to_have_text(expected)
+                            expect(page.locator("#candidate")).to_have_text("absent")
+                        elif expected=="quality":
+                            expect(page.locator("#candidate")).to_have_text("feasible")
+                            data=json.loads(page.locator("#result").text_content())
+                            assert data["candidate"]["objective_values"][0]<=1 and data["counts"]["objective"]<=4000
+                        else:objective(page,expected)
+                        expect(page.locator("#figure")).to_be_visible(timeout=30000)
+                    timings.append({"fixture":id,"wall_seconds":time.perf_counter()-start})
+                (a.output/"gallery-browser-timings.json").write_text(json.dumps(timings,indent=2),encoding="utf-8")
                 (a.output/"gallery-loaded.json").write_text(json.dumps(ids),encoding="utf-8")
                 assert not external,external
                 assert not errors,errors
