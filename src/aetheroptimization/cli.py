@@ -1,11 +1,12 @@
 import argparse
 import platform
 import json
+from pathlib import Path
 import shutil
 import sys
 from .model import ProblemSpec,SolveRequest,canonical_bytes
 from .solver import solve,capabilities
-from .experiments import compare,sweep,pareto
+from .experiments import compare,sweep,sweep_grid,pareto
 from .gallery import examples,load_example
 from .project import save_run,load_run,export_exchange,json_write
 
@@ -18,9 +19,14 @@ def main(argv=None):
     for cmd in ("solve","compare","sweep","pareto","replay"):
         q=sub.add_parser(cmd);q.add_argument("model");q.add_argument("--output",required=True);q.add_argument("--method",default="auto");q.add_argument("--seed",type=int);q.add_argument("--max-evaluations",type=int,default=10000);q.add_argument("--max-iterations",type=int,default=1000);q.add_argument("--max-constraint-evaluations",type=int,default=1000000);q.add_argument("--options",default="{}");q.add_argument("--time-limit",type=float,default=30);q.add_argument("--json",action="store_true")
         q.add_argument("--allow-no-candidate",action="store_true");q.add_argument("--require-claim",choices=["numerical-global","feasible","solver-reported"])
+        if cmd in ("compare","sweep","pareto"):
+            q.add_argument("--total-evaluations",type=int);q.add_argument("--total-seconds",type=float)
         if cmd=="compare":q.add_argument("--methods",required=True)
-        if cmd=="sweep":q.add_argument("--parameter",required=True);q.add_argument("--values",required=True)
-        if cmd=="pareto":q.add_argument("--epsilons",required=True)
+        if cmd=="sweep":
+            q.add_argument("--parameter");q.add_argument("--values");q.add_argument("--axes");q.add_argument("--resume")
+        if cmd=="pareto":
+            g=q.add_mutually_exclusive_group(required=True);g.add_argument("--epsilons");g.add_argument("--weights")
+            q.add_argument("--scales")
     audit=sub.add_parser("audit");audit.add_argument("model");audit.add_argument("--point",required=True)
     pub=sub.add_parser("publish");pub.add_argument("run");pub.add_argument("--output",required=True)
     e=sub.add_parser("exchange");e.add_argument("action",choices=["export"]);e.add_argument("run");e.add_argument("--output",required=True)
@@ -70,9 +76,19 @@ def main(argv=None):
             if r["candidate_state"]=="feasible":return 0
             if a.allow_no_candidate and a.require_claim is None:return 0
             return 5 if r["termination"] in ("cancelled","iteration_limit","evaluation_limit","time_limit") else 4
-        if a.command=="compare":r=compare(p,a.methods.split(","),req)
-        elif a.command=="sweep":r=sweep(p,a.parameter,[float(x) for x in a.values.split(",")],req)
-        else:r=pareto(p,epsilons=[float(x) for x in a.epsilons.split(",")],request=req)
+        budget=dict(total_evaluations=a.total_evaluations,total_seconds=a.total_seconds)
+        if a.command=="compare":r=compare(p,a.methods.split(","),req,**budget)
+        elif a.command=="sweep":
+            from .model import strict_loads
+            resume=strict_loads(Path(a.resume).read_bytes()) if a.resume else None
+            if a.axes:
+                if a.parameter or a.values:raise ValueError("choose axes JSON or parameter/values")
+                r=sweep_grid(p,strict_loads(a.axes),req,resume=resume,**budget)
+            else:
+                if not a.parameter or not a.values:raise ValueError("parameter and values required")
+                r=sweep(p,a.parameter,[float(x) for x in a.values.split(",")],req,resume=resume,**budget)
+        else:
+            r=pareto(p,epsilons=[float(x) for x in a.epsilons.split(",")] if a.epsilons else None,weights=json.loads(a.weights) if a.weights else None,scales=json.loads(a.scales) if a.scales else None,request=req,**budget)
         json_write(a.output,r);emit(r);return 0
     except (ValueError,TypeError,KeyError) as exc:
         print(str(exc),file=sys.stderr);return 2

@@ -164,7 +164,7 @@ def nondominated(points,senses):
         normalized.append(tuple(x if s=="min" else -x for x,s in zip(p,senses)))
     return [i for i,a in enumerate(normalized) if a not in normalized[:i] and not any(b!=a and all(x<=y for x,y in zip(b,a)) for b in normalized)]
 
-def pareto(p,weights=None,scales=None,epsilons=None,request=None):
+def pareto(p,weights=None,scales=None,epsilons=None,request=None,*,total_evaluations=None,total_seconds=None):
     if len(p.objectives)!=2 or any(o.kind!="linear" for o in p.objectives) or p.nonlinear_rows or any(v.kind!="continuous" for v in p.variables):raise ValueError("continuous linear biobjective model required")
     req=request or SolveRequest(method_id="highs-lp")
     if req.method_id not in ("auto","highs-lp"):raise ValueError("LP method required")
@@ -176,7 +176,9 @@ def pareto(p,weights=None,scales=None,epsilons=None,request=None):
         configs=list(weights)
     else:configs=list(epsilons)
     if not configs or len(configs)>1000:raise ValueError("trade-off size")
-    for config in configs:
+    allocated,seconds,total=_allocation(req,len(configs),total_evaluations,total_seconds)
+    started=time.monotonic();charged=0;seed=req.seed if req.seed is not None else secrets.randbits(64)
+    for i,config in enumerate(configs):
         def edit(d):
             if weights is not None:
                 w=config
@@ -189,12 +191,19 @@ def pareto(p,weights=None,scales=None,epsilons=None,request=None):
                 rowid="pareto-epsilon"
                 while any(r["id"]==rowid for r in d["linear_rows"]):rowid+="x"
                 d["linear_rows"].append(dict(id=rowid,coefficients=list(b.coefficients),lower=config-b.constant if b.sense=="max" else None,upper=config-b.constant if b.sense=="min" else None,unit=b.unit))
-        q=derive(p,edit,"weighted" if weights is not None else "epsilon");r=solve(q,req)
+        q=derive(p,edit,"weighted" if weights is not None else "epsilon")
+        remaining=seconds-(time.monotonic()-started)
+        child_seed_value=child_seed(seed,["pareto",i,config])
+        if remaining<=0 or charged>=total:
+            points.append({"configuration":config,"model_hash":q.model_hash,"state":"not_started_budget","seed":child_seed_value,"result":None,"original_feasibility":verify(p,None)});continue
+        child=req.model_copy(update={"seed":child_seed_value,"max_evaluations":min(allocated,total-charged),"time_seconds":min(req.time_seconds,remaining)})
+        r=solve(q,child)
+        count=r["counts"].get("objective");charged+=child.max_evaluations if count is None else count
         report=verify(p,r["candidate"]["x"],req.tolerances) if r["candidate_state"]=="feasible" else verify(p,None)
-        points.append({"configuration":config,"result":r,"original_feasibility":report})
+        points.append({"configuration":config,"model_hash":q.model_hash,"state":"executed","seed":child_seed_value,"result":r,"original_feasibility":report})
     feasible=[i for i,v in enumerate(points) if v["original_feasibility"]["state"]=="feasible"]
     indices=nondominated([points[i]["original_feasibility"]["objective_values"] for i in feasible],[a.sense,b.sense])
     duplicates={}
     for i in feasible:
         key=tuple(points[i]["original_feasibility"]["objective_values"]);duplicates.setdefault(key,[]).append(i)
-    return {"kind":"pareto","model_hash":p.model_hash,"points":points,"duplicate_groups":[v for v in duplicates.values() if len(v)>1],"nondominated":[feasible[i] for i in indices],"normalization_scales":scales,"objective_senses":[a.sense,b.sense],"limitations":"Nondominated among observed feasible candidates only; not global coverage."}
+    return {"kind":"pareto","model_hash":p.model_hash,"points":points,"duplicate_groups":[v for v in duplicates.values() if len(v)>1],"nondominated":[feasible[i] for i in indices],"normalization_scales":scales,"objective_senses":[a.sense,b.sense],"seed":seed,"budget":{"allocated_per_run":allocated,"total_evaluations":total,"charged_evaluations":charged,"total_seconds":seconds,"actual_seconds":time.monotonic()-started},"limitations":"Nondominated among observed feasible candidates only; weighted sums may miss unsupported points, zero-weight ties may be weakly efficient; not global coverage."}
