@@ -1,0 +1,147 @@
+{
+  "schema_version": "1.0",
+  "id": "T01-transport",
+  "revision": 1,
+  "title": "Two-source transportation",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "Route 1",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null,
+      "unit": "units"
+    },
+    {
+      "id": "x1",
+      "name": "Route 2",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null,
+      "unit": "units"
+    },
+    {
+      "id": "x2",
+      "name": "Route 3",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null,
+      "unit": "units"
+    },
+    {
+      "id": "x3",
+      "name": "Route 4",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null,
+      "unit": "units"
+    },
+    {
+      "id": "x4",
+      "name": "Route 5",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null,
+      "unit": "units"
+    },
+    {
+      "id": "x5",
+      "name": "Route 6",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null,
+      "unit": "units"
+    }
+  ],
+  "objectives": [
+    {
+      "id": "cost",
+      "sense": "min",
+      "kind": "linear",
+      "coefficients": [
+        2,
+        4,
+        5,
+        3,
+        1,
+        2
+      ],
+      "unit": "cost units"
+    }
+  ],
+  "linear_rows": [
+    {
+      "id": "supplyA",
+      "coefficients": [
+        1,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "lower": null,
+      "upper": 20,
+      "unit": "units"
+    },
+    {
+      "id": "supplyB",
+      "coefficients": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "lower": null,
+      "upper": 30,
+      "unit": "units"
+    },
+    {
+      "id": "demand0",
+      "coefficients": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "lower": 10,
+      "upper": 10,
+      "unit": "units"
+    },
+    {
+      "id": "demand1",
+      "coefficients": [
+        0,
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
+      "lower": 15,
+      "upper": 15,
+      "unit": "units"
+    },
+    {
+      "id": "demand2",
+      "coefficients": [
+        0,
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      "lower": 25,
+      "upper": 25,
+      "unit": "units"
+    }
+  ],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}
