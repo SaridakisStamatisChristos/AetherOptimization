@@ -175,17 +175,27 @@ def main():
                     timings.append({"fixture":id,"wall_seconds":time.perf_counter()-start})
                 # Build a new LP through actual form controls, not by opening F01.
                 page.click("#blank")
+                expect(page.locator("#status")).to_have_text("New model ready",timeout=10000)
                 expect(page.locator("#model")).to_have_value(re.compile(r'"id"\s*:\s*"new-model"'))
                 page.click("#add")
+                expect(page.locator("#variables .variable")).to_have_count(2)
                 for field in page.locator("#variables .variable").all():
                     f=field.get_by_label("lower",exact=True);f.fill("0");f.press("Tab")
-                page.locator("#objectives .editcard").first.get_by_label("Sense",exact=True).select_option("max")
+                sense=page.locator("#objectives .editcard").first.get_by_role("combobox",name="Sense",exact=True)
+                expect(sense).to_have_count(1)
+                sense.select_option("max")
+                expect(sense).to_have_value("max")
                 f=page.locator("#objectives .editcard").first.get_by_label("Coefficients (JSON)",exact=True);f.fill("[3,2]");f.press("Tab")
                 for coefficients,limit in [("[1,1]","4"),("[1,0]","2"),("[0,1]","3")]:
                     page.click("#addlin")
                     row=page.locator("#rows .editcard").last
                     f=row.get_by_label("Coefficients (dense or sparse JSON)",exact=True);f.fill(coefficients);f.press("Tab")
                     f=row.get_by_label("upper",exact=True);f.fill(limit);f.press("Tab")
+                built=json.loads(page.locator("#model").input_value())
+                assert [v["lower"] for v in built["variables"]]==[0,0]
+                assert built["objectives"][0]["sense"]=="max" and built["objectives"][0]["coefficients"]==[3,2]
+                assert [r["coefficients"] for r in built["linear_rows"]]==[[1,1],[1,0],[0,1]]
+                assert [r["upper"] for r in built["linear_rows"]]==[4,2,3]
                 page.click("#validate")
                 expect(page.locator("#status")).to_have_text("Model validated")
                 before=page.locator("#history option").count()

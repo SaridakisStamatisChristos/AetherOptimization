@@ -18,7 +18,7 @@ function variables(){
     const box=document.createElement("div");box.className="variable";
     for(const key of ["id","name","kind","lower","upper","scale","unit","initial"]){
       const label=document.createElement("label");label.textContent=key;
-      const field=document.createElement(key==="kind"?"select":"input");
+      const field=document.createElement(key==="kind"?"select":"input");field.setAttribute("aria-label",key);
       if(key==="kind"){for(const k of ["continuous","integer","binary"]){const o=document.createElement("option");o.value=k;o.textContent=k;field.append(o)}}
       if(["lower","upper","scale","initial"].includes(key)){field.type="number";field.step="any"}
       field.value=v[key]??"";
@@ -28,7 +28,8 @@ function variables(){
   })
 }
 async function validate(){
-  sync();const r=await api("/models/validate",model);
+  sync();const snapshot=JSON.stringify(model);const r=await api("/models/validate",model);
+  if(sourceDirty||JSON.stringify(model)!==snapshot)throw Error("Model changed during validation; validate the current revision");
   methodInfo=r.methods;$("dimensions").textContent=JSON.stringify(r.dimensions,null,2);
   $("method").replaceChildren();
   const auto=document.createElement("option");auto.value="auto";auto.textContent="auto";$("method").append(auto);
@@ -79,7 +80,7 @@ async function render(){
 }
 function fail(e){$("errors").textContent=String(e);message("Action failed")}
 const bind=(id,fn)=>$(id).addEventListener("click",()=>Promise.resolve().then(fn).catch(fail));
-bind("blank",async()=>{model={schema_version:"1.0",id:"new-model",revision:1,title:"New model",variables:[{id:"x0",name:"x0",kind:"continuous",lower:null,upper:null}],objectives:[{id:"f",sense:"min",kind:"linear",coefficients:[1]}],linear_rows:[]};source();await validate()});
+bind("blank",async()=>{model={schema_version:"1.0",id:"new-model",revision:1,title:"New model",variables:[{id:"x0",name:"x0",kind:"continuous",lower:null,upper:null}],objectives:[{id:"f",sense:"min",kind:"linear",coefficients:[1]}],linear_rows:[]};source();await validate();message("New model ready")});
 bind("add",()=>{sync();const i=model.variables.length;model.variables.push({id:"x"+i,name:"x"+i,kind:"continuous",lower:null,upper:null});for(const o of model.objectives){if(Array.isArray(o.coefficients))o.coefficients.push(0);if(o.kind==="quadratic"){o.matrix.forEach(r=>r.push(0));o.matrix.push(Array(i+1).fill(0))}}for(const r of model.linear_rows||[]){if(Array.isArray(r.coefficients))r.coefficients.push(0)}source()});
 bind("load",async()=>{model=await api("/examples/"+$("gallery").value);source();await validate()});
 bind("validate",async()=>{await validate();message("Model validated")});
@@ -93,7 +94,7 @@ $("import").addEventListener("change",async e=>{try{const f=e.target.files[0];if
 (async()=>{nonce=(await api("/session")).nonce;for(const id of await api("/examples")){const o=document.createElement("option");o.value=id;o.textContent=id;$("gallery").append(o)}model=await api("/examples/"+$("gallery").value);source();await validate();message("Ready")})().catch(fail);
 
 function control(box,name,value,convert,change,options){
- const l=document.createElement("label");l.textContent=name;const a=document.createElement(options?"select":"input");
+ const l=document.createElement("label");l.textContent=name;const a=document.createElement(options?"select":"input");a.setAttribute("aria-label",name);
  if(options)for(const k of options){const o=document.createElement("option");o.value=k;o.textContent=k;a.append(o)}
  a.value=value??"";a.addEventListener("change",()=>{try{if(sourceDirty)throw Error("Validate edited JSON before editing forms");change(convert(a.value));$("model").value=JSON.stringify(model,null,2);edit();forms()}catch(e){fail(e)}});l.append(a);box.append(l);
 }
