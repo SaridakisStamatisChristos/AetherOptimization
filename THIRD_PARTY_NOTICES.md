@@ -1,7 +1,18 @@
-# Third-party dependency disposition
+# Third-party notices and redistribution boundary
 
-The application uses NumPy, SciPy (including bundled HiGHS and native mathematical libraries), Pydantic, Matplotlib, FastAPI, Uvicorn and threadpoolctl. The exact runtime versions are selected by requirements-runtime.txt and native wheelhouse locks. Python, optional FFmpeg/ffprobe and test tooling are external to the application wheel.
+AetherOptimization's original source is MIT licensed. Third-party components retain their own licenses. The project does not relicense dependencies.
 
-tools/wheelhouse.py records wheel hashes, package metadata, declared license expression/classifiers, bundled license-file paths and a CycloneDX component inventory. License metadata is not a substitute for review of bundled native libraries, fonts and transitive dependencies. The inventory intentionally marks each package review-required. No third-party artwork or proprietary solver is included. Gallery examples are synthetic mathematical fixtures from the handoff.
+| Runtime component | Upstream license family / disposition |
+|---|---|
+| NumPy, SciPy (including HiGHS and native mathematical libraries) | BSD family; retain bundled native library notices |
+| Pydantic and pydantic-core | MIT |
+| Matplotlib | Matplotlib license (PSF-derived); retain font and bundled notices |
+| FastAPI | MIT |
+| Uvicorn, Starlette, threadpoolctl | BSD-3-Clause |
+| Other transitive dependencies | Exact metadata and original notice copies are recorded per native wheelhouse |
 
-Repository license: pending owner selection as required by the handoff. No redistribution clearance or release qualification is implied.
+The native preparation script records every resolved wheel's SHA-256, license metadata, exact notice members and copies with hashes, native library/font inventory, and a CycloneDX component inventory. The original wheels are not modified. The wheelhouse is platform-specific; a package's metadata is not a legal review of all bundled components. The per-wheel disposition remains review-required before public redistribution of third-party binary bundles.
+
+Python, optional FFmpeg/ffprobe and qualification tools are external to the application wheel. No proprietary solver, font, or third-party artwork is included in the repository. Gallery examples are synthetic mathematical fixtures from the handoff.
+
+See [LICENSE](LICENSE), [installation](docs/install.md), and native Actions artifacts for exact version and notice records.

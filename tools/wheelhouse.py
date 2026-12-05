@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import zipfile
@@ -15,20 +16,30 @@ def sha(path):
     with path.open("rb") as f:
         for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
     return h.hexdigest()
-def inspect(wheel):
+def inspect(wheel,notices=None):
     with zipfile.ZipFile(wheel) as z:
         names=[n for n in z.namelist() if n.endswith(".dist-info/METADATA")]
         if len(names)!=1:raise ValueError("ambiguous wheel metadata")
         m=email.message_from_bytes(z.read(names[0]))
         if not m.get("Name") or not m.get("Version"):raise ValueError("missing package metadata")
-        licenses=[n for n in z.namelist() if ".dist-info/licenses/" in n or n.lower().endswith(("/license","/license.txt","/license.md","/copying"))]
-        return dict(name=m["Name"],version=m["Version"],license_expression=m.get("License-Expression"),license=m.get("License"),license_classifiers=[v for v in m.get_all("Classifier",[]) if v.startswith("License ::")],license_files=licenses,project_urls=m.get_all("Project-URL",[]),filename=wheel.name,sha256=sha(wheel))
+        licenses=[n for n in z.namelist() if not n.endswith("/") and (".dist-info/licenses/" in n or re.match(r"^(license|copying|notice|copyright)([._-]|$)",n.rsplit("/",1)[-1],re.I))]
+        bundled=[n for n in z.namelist() if re.search(r"\.(dll|pyd|so(?:\.\d+)*|dylib|ttf|otf)$",n,re.I)]
+        extracted=[]
+        if notices is not None:
+            dest=notices/re.sub(r"[^a-z0-9._-]","_",m["Name"].lower())
+            dest.mkdir(parents=True,exist_ok=True)
+            for i,n in enumerate([names[0]]+licenses):
+                data=z.read(n)
+                fname=f"{i:04d}-"+re.sub(r"[^a-zA-Z0-9._-]","_",n.rsplit("/",1)[-1])
+                target=dest/fname;target.write_bytes(data)
+                extracted.append(dict(member=n,file=target.relative_to(notices.parent).as_posix(),sha256=sha(target)))
+        return dict(name=m["Name"],version=m["Version"],license_expression=m.get("License-Expression"),license=m.get("License"),license_classifiers=[v for v in m.get_all("Classifier",[]) if v.startswith("License ::")],license_files=licenses,bundled_native_or_font_files=bundled,notice_copies=extracted,project_urls=m.get_all("Project-URL",[]),filename=wheel.name,sha256=sha(wheel))
 def environment():return dict(platform=platform.system(),machine=platform.machine(),python=".".join(map(str,sys.version_info[:2])))
 def prepare(root):
     root.mkdir(parents=True,exist_ok=False)
     subprocess.run([sys.executable,"-m","pip","download","--only-binary=:all:","--dest",str(root),"-r",str(ROOT/"requirements-runtime.txt")],check=True)
     subprocess.run([sys.executable,"-m","pip","wheel","--no-deps","--wheel-dir",str(root),str(ROOT)],check=True)
-    packages=[inspect(p) for p in sorted(root.glob("*.whl"))]
+    packages=[inspect(p,root/"notices") for p in sorted(root.glob("*.whl"))]
     names=[p["name"].lower().replace("_","-") for p in packages]
     if len(set(names))!=len(names) or "aetheroptimization" not in names:raise ValueError("ambiguous or missing application wheel")
     lock="".join(p["name"]+"=="+p["version"]+" --hash=sha256:"+p["sha256"]+"\n" for p in packages)
@@ -48,7 +59,11 @@ def verify(root):
     for name,p in expected.items():
         path=root/name
         if Path(name).name!=name or path.is_symlink() or sha(path)!=p["sha256"]:raise ValueError("wheel hash mismatch: "+name)
-    print("Verified",len(expected),"wheel hashes for",environment())
+    for p in manifest["packages"]:
+        for n in p.get("notice_copies",[]):
+            target=root/n["file"]
+            if not target.resolve().is_relative_to(root.resolve()) or target.is_symlink() or sha(target)!=n["sha256"]:raise ValueError("notice integrity mismatch")
+    print("Verified",len(expected),"wheel hashes and recorded notice copies for",environment())
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("action",choices=["prepare","verify"]);parser.add_argument("path",type=Path);args=parser.parse_args()
     if sys.version_info[:2] not in ((3,11),(3,12)):raise SystemExit("Python 3.11 or 3.12 required")

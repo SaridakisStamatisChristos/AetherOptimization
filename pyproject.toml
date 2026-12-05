@@ -1,9 +1,11 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "aetheroptimization"
-version = "0.1.0.dev0"
+version = "1.0.0rc1"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 description = "Local scientific optimization workstation"
 requires-python = ">=3.11,<3.13"
 dependencies = ["numpy>=1.26,<3", "scipy>=1.12,<2", "pydantic>=2.7,<3"]
