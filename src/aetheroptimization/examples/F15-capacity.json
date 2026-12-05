@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "id": "F15-capacity",
+  "revision": 1,
+  "title": "F15-capacity",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "max",
+      "kind": "linear",
+      "coefficients": [
+        3,
+        2
+      ],
+      "constant": 0
+    }
+  ],
+  "linear_rows": [
+    {
+      "id": "r0",
+      "coefficients": [
+        1,
+        1
+      ],
+      "lower": null,
+      "upper": 4
+    },
+    {
+      "id": "r1",
+      "coefficients": [
+        1,
+        0
+      ],
+      "lower": null,
+      "upper": 2
+    },
+    {
+      "id": "r2",
+      "coefficients": [
+        0,
+        1
+      ],
+      "lower": null,
+      "upper": 3
+    }
+  ],
+  "metadata": {
+    "origin": "synthetic-example",
+    "aether.parameter_bindings": {
+      "capacity": [
+        {
+          "kind": "row",
+          "id": "r0",
+          "side": "upper"
+        }
+      ]
+    }
+  },
+  "parameters": {
+    "capacity": 4
+  }
+}

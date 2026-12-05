@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "F06-integer-gap",
+  "revision": 1,
+  "title": "F06-integer-gap",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "integer",
+      "lower": 0,
+      "upper": 1.5
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "max",
+      "kind": "linear",
+      "coefficients": [
+        1
+      ],
+      "constant": 0
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}

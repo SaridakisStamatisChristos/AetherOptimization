@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "id": "F05-knapsack",
+  "revision": 1,
+  "title": "F05-knapsack",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "id": "x2",
+      "name": "x2",
+      "kind": "binary",
+      "lower": 0,
+      "upper": 1
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "max",
+      "kind": "linear",
+      "coefficients": [
+        3,
+        4,
+        5
+      ],
+      "constant": 0
+    }
+  ],
+  "linear_rows": [
+    {
+      "id": "r0",
+      "coefficients": [
+        2,
+        3,
+        4
+      ],
+      "lower": null,
+      "upper": 5
+    }
+  ],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}

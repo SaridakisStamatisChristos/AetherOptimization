@@ -1,0 +1,136 @@
+{
+  "baseline": {
+    "repository": "SaridakisStamatisChristos/AetherOptimization",
+    "initial_state": "empty",
+    "initial_main_commit": "920f6573b9b9a36deb1d5b8d356eaafb151f3eaa",
+    "direct_git": "DNS unavailable in sandbox",
+    "transport": "GitHub connector",
+    "ci": "none at initial inspection"
+  },
+  "claims": {
+    "release": "PARTIAL (rc1)",
+    "native_windows": "VERIFIED for bdd577b",
+    "native_ubuntu": "VERIFIED for bdd577b"
+  },
+  "gates": [
+    {
+      "revision": "ca9129749587e57c0d5a7e8f6e89ea19a5995438",
+      "workflow": 47492801282,
+      "job": 145589133066,
+      "scope": "Ubuntu Python 3.12 scoped scientific-core",
+      "result": "PASS",
+      "tests_passed": 43,
+      "warnings": 2
+    },
+    {
+      "revision": "527cf6d42e95b5b791e84e9ca2181ff35e6b65a8",
+      "workflow": 47493349217,
+      "scope": "Ubuntu scoped scientific-core",
+      "result": "PASS",
+      "note": "Does not execute browser qualification."
+    },
+    {
+      "revision": "d210c01ae847997a358fb0e4b0289b07b21bad13",
+      "workflow": 47494481042,
+      "scope": "Prior repaired native Python 3.12 Ubuntu/Windows, not integrated candidate",
+      "result": "PASS",
+      "artifacts": [
+        15921729564
+      ]
+    },
+    {
+      "revision": "1ab03b788e9c196a76c7953bb8123beef6a51505",
+      "workflow": 47496183064,
+      "scope": "Scoped scientific core after certificate closure",
+      "result": "PASS"
+    },
+    {
+      "revision": "acc536dc2e05276efa15cac894a50821429f5c06",
+      "workflow": 47496730603,
+      "scope": "Scoped lifecycle closure",
+      "result": "PASS"
+    },
+    {
+      "revision": "1d9fd4408655c1207d0dcb2722d1369361ea0455",
+      "workflow": 47497000376,
+      "scope": "Scoped licensed candidate build",
+      "result": "PASS"
+    },
+    {
+      "revision": "e965c0b7769d0b531b14851e87bba6c02516752c",
+      "workflow": 47500240134,
+      "scope": "Previous exact native integration: four Windows/Ubuntu Python 3.11/3.12 lanes",
+      "result": "PASS",
+      "artifacts": [
+        15924970906,
+        15924093795,
+        15924516908,
+        15924302268
+      ]
+    },
+    {
+      "revision": "122cead",
+      "workflow": 47500959488,
+      "scope": "Scoped core",
+      "result": "FAIL",
+      "note": "Last-objective animation assertion contradicted full-event timeline contract; repaired in fd5cebd."
+    },
+    {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "job": 145618938367,
+      "scope": "Scoped scientific core",
+      "result": "PASS",
+      "tests_passed": 101,
+      "warnings": 2
+    },
+    {
+      "revision": "341ad8063bf22a87ee65ae2bdbd008e42b86995d",
+      "workflow": 47515639194,
+      "scope": "Prior complete native candidate, four lanes and browser/animation/benchmark gates",
+      "result": "PASS"
+    },
+    {
+      "revision": "682d80beae0e981e90fc60b29e3541db44e10ee9",
+      "workflow": 47518105339,
+      "scope": "Scoped durable hard-kill recovery and actual animation API downloads",
+      "result": "PASS",
+      "tests_passed": 109,
+      "warnings": 2
+    },
+    {
+      "revision": "ee1763e7bb8ad5d06f7fe028e9b6035acb768b9a",
+      "workflow": 47518252728,
+      "scope": "Scoped browser recovery integration candidate",
+      "result": "PASS"
+    },
+    {
+      "revision": "bdd577bf1721c2846a20b1c45c35357a96dce064",
+      "workflow": 47518386596,
+      "scope": "Scientific core",
+      "result": "PASS",
+      "tests_passed": 109,
+      "warnings": 2
+    },
+    {
+      "revision": "bdd577bf1721c2846a20b1c45c35357a96dce064",
+      "workflow": 47518392089,
+      "scope": "Four native lanes; browser recovery and frame export on both 3.12 targets; installed-wheel and audit on all; benchmarks on Ubuntu 3.12",
+      "result": "PASS",
+      "artifacts": [
+        15932306218,
+        15932121605,
+        15932500753,
+        15931976922
+      ],
+      "note": "MP4 encoder unavailable; real PNG frame fallback verified. Linux and Windows 3.12 artifacts downloaded and digests matched."
+    }
+  ],
+  "blockers": [
+    "Individual full-spec acceptance reconciliation remains conservative; rc1 is not stable v1.0.",
+    "FFmpeg/ffprobe unavailable during native qualification; MP4 encoding unverified in those lanes.",
+    "Automatic restart recovery is browser parameter sweeps only; native solver internal state is not resumed.",
+    "Third-party wheel public redistribution requires separate review.",
+    "No independent multi-agent runtime attestation."
+  ]
+}

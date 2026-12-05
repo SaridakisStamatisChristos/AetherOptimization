@@ -1,0 +1,2 @@
+# Falsification record: terminal frame mapping
+Revision 122cead, scoped run 47500959488: 88 passed, one failed. Old fixture expected the last objective-bearing event (13), whereas the new renderer maps the last actual event (14, terminal status). Master handoff E4 acceptance explicitly requires first and last actual trace events. Earliest invalidation: test oracle/spec mismatch. Retain the old objective-event evidence as last_objective_sequence, and verify terminal event IDs/kinds separately. No production numerical tolerance changes.

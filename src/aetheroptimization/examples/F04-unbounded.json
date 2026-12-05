@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "F04-unbounded",
+  "revision": 1,
+  "title": "F04-unbounded",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "linear",
+      "coefficients": [
+        -1
+      ],
+      "constant": 0
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}

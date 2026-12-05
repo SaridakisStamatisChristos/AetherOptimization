@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "id": "F14-tradeoff",
+  "revision": 1,
+  "title": "F14-tradeoff",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": 1
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "linear",
+      "coefficients": [
+        1
+      ],
+      "constant": 0
+    },
+    {
+      "id": "f2",
+      "sense": "min",
+      "kind": "linear",
+      "coefficients": [
+        -1
+      ],
+      "constant": 1
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}

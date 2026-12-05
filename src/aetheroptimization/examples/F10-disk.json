@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "id": "F10-disk",
+  "revision": 1,
+  "title": "F10-disk",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": -2,
+      "upper": 2,
+      "initial": 0.5
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "continuous",
+      "lower": -2,
+      "upper": 2,
+      "initial": 0
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "expression",
+      "expression": "-x0"
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  },
+  "nonlinear_rows": [
+    {
+      "id": "disk",
+      "expression": "x0**2+x1**2",
+      "lower": null,
+      "upper": 1
+    }
+  ]
+}

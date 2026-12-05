@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "id": "F12-indefinite-qp",
+  "revision": 1,
+  "title": "F12-indefinite-qp",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": null,
+      "upper": null
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "continuous",
+      "lower": null,
+      "upper": null
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "quadratic",
+      "coefficients": [
+        -1,
+        -2
+      ],
+      "matrix": [
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          -1
+        ]
+      ],
+      "constant": 2.5
+    }
+  ],
+  "linear_rows": [
+    {
+      "id": "r0",
+      "coefficients": [
+        1,
+        1
+      ],
+      "lower": 1,
+      "upper": 1
+    }
+  ],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}

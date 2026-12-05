@@ -1,0 +1,5 @@
+# Public schemas
+
+The application wheel contains the committed [model, request, result and trace schemas](../src/aetheroptimization/schemas/). They are derived from the runtime Pydantic contract, with schema parity checked in each pinned native qualification lane. Structural JSON Schema cannot encode all cross-field conditions, resource totals, expression domain/grammar and numerical verification constraints; the runtime typed validator is authoritative.
+
+Only model schema 1.0 has been released as a candidate. Unknown versions are rejected without overwriting the source. There is no earlier supported model schema requiring automatic migration; future schema migrations must preserve original bytes, create a separate immutable revision, and record transformation identity. The legacy coefficient CSV format is explicitly recognized by the table codec.

@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "id": "F09-boundary",
+  "revision": 1,
+  "title": "F09-boundary",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": 1
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "expression",
+      "expression": "(x0-3)**2"
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  },
+  "nonlinear_rows": []
+}
