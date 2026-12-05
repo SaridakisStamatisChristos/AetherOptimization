@@ -69,6 +69,7 @@ Open http://127.0.0.1:8767 locally. The server binds to loopback only. The inter
 - Explore convergence, objective landscapes, feasible regions, solutions, and explicit higher-dimensional slices. Pan, zoom and inspect data.
 - Compare methods, sweep parameters, and explore observed Pareto trade-offs.
 - Inspect historical runs, replay observed events, export PNG/SVG, project archives and publication ZIPs.
+- Export observed-trace animations directly from the browser (verified MP4 or PNG-frame ZIP fallback), and resume durable local sweeps after interruption. See [recovery and animation](docs/recovery-animation.md) for precise scope and budget semantics.
 
 Real browser captures and benchmark records are produced by [native qualification](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/workflows/native-qualification.yml). The diagrams above are explanatory, not simulated screenshots.
 

@@ -28,6 +28,24 @@ def main():
     port=18767;url="http://127.0.0.1:"+str(port)
     import tempfile
     storage=tempfile.TemporaryDirectory(prefix="aetheropt-browser-checkpoints-")
+    # Produce a genuine checkpoint through the SDK; stop after the next child is
+    # durably reserved. The separate spawned-process suite covers OS hard kill.
+    from aetheroptimization.checkpoints import CheckpointStore
+    from aetheroptimization import SolveRequest
+    from aetheroptimization.gallery import load_example
+    from aetheroptimization.experiments import sweep
+    store=CheckpointStore(storage.name);model=load_example("F15-capacity")
+    request=SolveRequest(seed=12,max_evaluations=10,time_seconds=5)
+    options=dict(parameter="capacity",values=[1,2,3],total_evaluations=40,total_seconds=30.)
+    recovery_id=store.create(model,request,options)
+    class StopAfterReservation(Exception):pass
+    def checkpoint(snapshot):
+        store.write(recovery_id,snapshot)
+        if snapshot.get("pending") and snapshot["pending"]["index"]==1:raise StopAfterReservation()
+    try:sweep(model,request=request,on_checkpoint=checkpoint,**options)
+    except StopAfterReservation:pass
+    else:raise AssertionError("checkpoint injection did not stop sweep")
+    original_run=store.read(recovery_id)["payload"]["snapshot"]["runs"][0]["result"]["run_id"]
     p=subprocess.Popen([sys.executable,"-m","aetheroptimization","serve","--port",str(port),"--checkpoint-dir",storage.name])
     try:
         for i in range(100):
@@ -229,9 +247,10 @@ def main():
                     assert manifest["warning"]
                 page.locator("summary").filter(has_text="Persistent sweep recovery").click()
                 page.click("#checkpointrefresh")
-                expect(page.locator("#checkpointlist option")).to_have_count(1)
-                expect(page.locator("#checkpointinfo")).to_contain_text('"state": "complete"')
-                expect(page.locator("#checkpointresume")).to_be_disabled()
+                expect(page.locator("#checkpointlist option")).to_have_count(2)
+                page.locator("#checkpointlist").select_option(recovery_id)
+                expect(page.locator("#checkpointinfo")).to_contain_text('"state": "recoverable"')
+                expect(page.locator("#checkpointresume")).to_be_enabled()
                 # Preview and reimport a neutral CSV without altering the model until applied.
                 page.locator("summary").filter(has_text="Coefficient CSV").click()
                 with page.expect_download() as downloaded:page.click("#exportcsv")
@@ -243,6 +262,21 @@ def main():
                 page.locator("#model").fill(json.dumps({"schema_version":"1.0","id":"bad","revision":1,"title":"bad","variables":[{"id":"x","name":"x","kind":"continuous","lower":0,"upper":1}],"objectives":[{"id":"f","sense":"min","kind":"expression","expression":"__import__('os')"}]}))
                 page.click("#validate")
                 expect(page.locator("#errors")).to_contain_text("unsupported AST node")
+                page.locator("#checkpointlist").select_option(recovery_id)
+                before=page.locator("#history option").count()
+                page.click("#checkpointresume")
+                expect(page.locator("#history option")).to_have_count(before+1,timeout=45000)
+                expect(page.locator("#experimentview")).to_be_visible(timeout=10000)
+                recovered=json.loads(page.locator("#experiment").text_content())
+                assert recovered["runs"][0]["result"]["run_id"]==original_run
+                assert recovered["runs"][0]["reused"]
+                assert [row["result"]["candidate"]["objective_values"][0] for row in recovered["runs"]]==[3,6,8]
+                assert recovered["runs"][1]["previous_attempts"][-1]["state"]=="interrupted_checkpoint"
+                assert recovered["budget"]["charged_evaluations"]==40
+                expect(page.locator("#checkpointinfo")).to_contain_text('"state": "complete"')
+                expect(page.locator("#checkpointresume")).to_be_disabled()
+                page.screenshot(path=str(a.output/"recovered-sweep.png"),full_page=True)
+                (a.output/"recovered-sweep.json").write_text(json.dumps(recovered,indent=2),encoding="utf-8")
                 (a.output/"ui-latency.json").write_text(json.dumps(ui_timings,indent=2),encoding="utf-8")
                 (a.output/"gallery-browser-timings.json").write_text(json.dumps(timings,indent=2),encoding="utf-8")
                 (a.output/"gallery-loaded.json").write_text(json.dumps(ids),encoding="utf-8")

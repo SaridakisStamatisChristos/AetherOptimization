@@ -94,6 +94,9 @@ class JobManager:
                 req=req.model_copy(update={"seed":secrets.randbits(64)})
             if kind=="sweep":
                 if set(options)-{"parameter","values","total_evaluations","total_seconds"}:raise ValueError("unsupported sweep options")
+                if options.get("parameter") not in p.parameters or any(type(v) not in (int,float) or not math.isfinite(v) for v in options["values"]):raise ValueError("invalid sweep parameter or values")
+                from .experiments import _allocation
+                _allocation(req,len(options["values"]),options.get("total_evaluations"),options.get("total_seconds"))
                 if checkpoint_id is None:checkpoint_id=self.checkpoints.create(p,req,options)
                 else:
                     config=self.checkpoints.config(checkpoint_id)

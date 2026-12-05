@@ -266,12 +266,13 @@ bind("checkpointresume",async()=>{
  if(job)throw Error("A run is already active");
  const c=checkpoints.find(x=>x.id===$("checkpointlist").value);if(!c?.can_resume)throw Error("Checkpoint unavailable");
  const created=await api("/checkpoints/"+c.id+"/resume",{});
- model=created.model;source();await validate();
+ model=created.model;source();
  runModels.set(created.id,JSON.parse(JSON.stringify(model)));job=created.id;current=job;run=null;edited=false;
  $("interactive").hidden=true;$("experimentview").hidden=true;$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;
  clearInterval(timer);timer=null;$("result").textContent=$("experiment").textContent=$("event").textContent="";
  $("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("download").disabled=true;
- showSummary(null,model,false);$("cancel").disabled=false;$("checkpointresume").disabled=true;message("Resuming saved sweep");await poll()
+ showSummary(null,model,false);$("cancel").disabled=false;$("checkpointresume").disabled=true;message("Resuming saved sweep");
+ try{await validate()}catch(e){fail(e)}await poll()
 });
 bind("animate",async()=>{
  if(job||!current||!run)throw Error("Select a recorded run and wait for active jobs");
