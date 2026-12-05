@@ -185,7 +185,7 @@ def animate(p,r,output,fps=30,duration=6):
         data={"kind":"convergence","events":[e for e in events[:i+1] if e["objective"] is not None],"objective_unit":p.objectives[0].unit,"bound":None}
         fig=_figure(data,p,r)
         fig.savefig(directory/("frame-%06d.png"%k))
-    manifest={"run_id":r["run_id"],"model_hash":p.model_hash,"fps":fps,"frames":n,"event_sequences":[events[i]["seq"] for i in mapping],"status":"frames_only"}
+    manifest={"run_id":r["run_id"],"model_hash":p.model_hash,"fps":fps,"frames":n,"event_sequences":[events[i]["seq"] for i in mapping],"event_kinds":[events[i]["kind"] for i in mapping],"last_objective_sequence":next((e["seq"] for e in reversed(events) if e["objective"] is not None),None),"status":"frames_only"}
     ffmpeg=shutil.which("ffmpeg");ffprobe=shutil.which("ffprobe")
     if ffmpeg and ffprobe:
         result=subprocess.run([ffmpeg,"-nostdin","-n","-loglevel","error","-framerate",str(fps),"-i",str(directory/"frame-%06d.png"),"-c:v","libx264","-pix_fmt","yuv420p",str(path)],capture_output=True,timeout=300)
