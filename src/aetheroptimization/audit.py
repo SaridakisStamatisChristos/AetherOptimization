@@ -2,7 +2,9 @@
 from fractions import Fraction
 from itertools import combinations
 import numpy as np
-from .evaluation import Evaluator,gradient
+from .evaluation import Evaluator,gradient,environment
+from .autodiff import expression_gradient
+from .expression import DomainError
 from .model import SparseRow
 
 def derivative_audit(p,x,index=0):
@@ -19,13 +21,15 @@ def derivative_audit(p,x,index=0):
     fixed=np.array([v.bounds[0] is not None and v.bounds[0]==v.bounds[1] for v in p.variables])
     if o.kind=="linear":ref=np.asarray(o.coefficients)
     elif o.kind=="quadratic":ref=np.asarray(o.matrix)@x+np.asarray(o.coefficients)
-    else:ref=None
+    else:
+        try:ref=expression_gradient(o.expression,set(p.parameters)|{v.id for v in p.variables},[v.id for v in p.variables],environment(p,x))
+        except DomainError:ref=None
     error=None if ref is None else np.abs(g-ref)
     sign=1 if o.sense=="min" else -1
     lo=np.array([-np.inf if v.bounds[0] is None else v.bounds[0]/v.scale for v in p.variables])
     hi=np.array([np.inf if v.bounds[1] is None else v.bounds[1]/v.scale for v in p.variables])
     z=x/scales;projected=z-np.clip(z-sign*g*scales,lo,hi)
-    return dict(point=x.tolist(),gradient=g.tolist(),analytic=None if ref is None else ref.tolist(),absolute_error=None if error is None else error.tolist(),passed=None if error is None else bool(np.all(error[~fixed]<=1e-5*(1+np.abs(ref[~fixed])))),fixed=fixed.tolist(),scaled_gradient=(g*scales).tolist(),projected_gradient_inf=float(np.max(np.abs(projected))),objective_calls=calls,scope="finite differences; fixed coordinates excluded; expression analytic reference unavailable")
+    return dict(point=x.tolist(),gradient=g.tolist(),analytic=None if ref is None else ref.tolist(),absolute_error=None if error is None else error.tolist(),passed=None if error is None else bool(np.all(error[~fixed]<=1e-5*(1+np.abs(ref[~fixed])))),fixed=fixed.tolist(),scaled_gradient=(g*scales).tolist(),projected_gradient_inf=float(np.max(np.abs(projected))),objective_calls=calls,scope="finite differences against independent analytic derivative where available; fixed coordinates excluded",analytic_available=ref is not None)
 
 def exact_vertices(p):
     if len(p.variables)!=2 or any(v.kind!="continuous" or None in v.bounds for v in p.variables) or p.nonlinear_rows or len(p.objectives)!=1 or p.objectives[0].kind!="linear":raise ValueError("bounded 2D continuous linear model required")

@@ -28,6 +28,17 @@ class Evaluator:
             linear+=0.5*math.fsum(float(x[i])*q*float(x[j]) for i,r in enumerate(o.matrix) for j,q in enumerate(r))
         return checked(linear+o.constant)
 
+    def analytic_gradient(self,x,index=0):
+        from .autodiff import expression_gradient
+        x=np.asarray(x,dtype=float)
+        if x.shape!=(len(self.model.variables),) or not np.all(np.isfinite(x)):raise DomainError("invalid derivative point")
+        o=self.model.objectives[index]
+        if o.kind=="linear":g=np.array(o.coefficients)
+        elif o.kind=="quadratic":g=np.asarray(o.matrix)@x+np.asarray(o.coefficients)
+        else:return expression_gradient(o.expression,set(self.model.parameters)|{v.id for v in self.model.variables},[v.id for v in self.model.variables],environment(self.model,x))
+        if not np.all(np.isfinite(g)):raise DomainError("nonfinite analytic derivative")
+        g.setflags(write=False);return g
+
     def nonlinear(self,index,x):
         return self.rows[index](environment(self.model,x))
 
@@ -62,4 +73,5 @@ def gradient(model, x, function):
             raise DomainError("no valid derivative step")
     if not np.all(np.isfinite(out)):
         raise DomainError("nonfinite gradient")
+    out.setflags(write=False)
     return out
