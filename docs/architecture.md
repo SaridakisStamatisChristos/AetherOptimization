@@ -1,0 +1,2 @@
+# ADR-001
+Python 3.11/3.12; immutable validated models, safe AST, original-model verifier, public SciPy APIs. SDK synchronous without web import. Web and rendering optional extras; no sibling dependencies. Development branch implementation/a-f. No release license chosen yet. Model authoring is declarative; unknown fields fail closed. Native CI and complete requirement evidence are mandatory for v1.0.

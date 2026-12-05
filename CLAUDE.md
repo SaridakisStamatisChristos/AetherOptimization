@@ -1,0 +1,1 @@
+Read AGENTS.md, the complete master handoff, current branch and evidence ledger before changing code. Preserve scientific semantics, use narrow repair batches, and record observed verification rather than inferred success.

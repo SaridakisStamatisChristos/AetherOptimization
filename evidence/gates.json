@@ -1,0 +1,16 @@
+{
+  "baseline": {
+    "repository": "SaridakisStamatisChristos/AetherOptimization",
+    "initial_state": "empty",
+    "initial_main_commit": "920f6573b9b9a36deb1d5b8d356eaafb151f3eaa",
+    "direct_git": "DNS unavailable in sandbox",
+    "transport": "GitHub connector",
+    "ci": "none at initial inspection"
+  },
+  "claims": {
+    "release": "UNVERIFIED",
+    "native_windows": "UNVERIFIED",
+    "native_ubuntu": "UNVERIFIED"
+  },
+  "gates": []
+}
