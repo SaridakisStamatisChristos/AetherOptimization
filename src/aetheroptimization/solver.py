@@ -172,8 +172,7 @@ def solve(problem,request=None,*,on_event=None):
             elif method=="differential-evolution":
                 minimum_population=max(5,10*max(1,int(np.count_nonzero(lo!=hi))))
                 if req.max_evaluations<minimum_population:
-                    out["warnings"].append(f"Minimum initial population requires {minimum_population} objective evaluations.")
-                    raise BudgetExceeded("evaluation_limit")
+                    out["warnings"].append(f"Minimum initial population requires {minimum_population} objective evaluations; budget permits only partial initialization, no generation completed.")
                 result=optimize.differential_evolution(objective,list(zip(lo,hi)),seed=np.random.Generator(np.random.PCG64(seed)),popsize=10,maxiter=req.max_iterations,polish=False,workers=1,updating="immediate",tol=1e-8)
             else:
                 def run(x,alg,maxiter):
@@ -239,6 +238,9 @@ def solve(problem,request=None,*,on_event=None):
         out["termination"]="numerical_error";out["raw_message"]=str(exc)
     except Exception as exc:
         out["termination"]="backend_error";out["raw_message"]=type(exc).__name__+": "+str(exc)
+    if method=="multistart" and "attempts" in out:
+        iterations=[a["iterations"] for a in out["attempts"]]
+        out["counts"]["iterations"]=sum(iterations) if all(v is not None for v in iterations) else None
     if rawx is not None:
         report=checked_candidate(rawx)
         if report["state"]=="feasible": record(rawx,report)

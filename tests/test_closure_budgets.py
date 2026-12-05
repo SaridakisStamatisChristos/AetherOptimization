@@ -7,7 +7,9 @@ def test_de_population_budget_preflight():
     p=load_example("F13-rastrigin")
     r=solve(p,SolveRequest(method_id="differential-evolution",seed=3,max_evaluations=3))
     assert r.termination=="evaluation_limit"
-    assert r["counts"]["objective"]==0 and r.candidate_state=="absent"
+    assert r["counts"]["objective"]==3
+    assert any("partial initialization" in w for w in r["warnings"])
+    assert r.claim in ("best_observed","none")
 
 def test_multistart_per_attempt_budget_and_trace():
     p=load_example("F13-rastrigin")
