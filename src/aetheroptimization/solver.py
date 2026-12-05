@@ -10,7 +10,7 @@ import uuid
 import numpy as np
 import scipy
 from scipy import optimize
-from .model import ProblemSpec,SolveRequest,canonical_bytes
+from .model import ProblemSpec,SolveRequest,canonical_bytes,METHOD_OPTIONS
 from .canonical import split_rows,affine_matrix,numeric_bounds
 from .evaluation import Evaluator,gradient,row_value
 from .expression import DomainError
@@ -24,8 +24,8 @@ class BudgetExceeded(Exception):
 
 def capabilities(model=None):
     if model is None:
-        return {m:{"available":True,"provider":"scipy "+scipy.__version__} for m in METHODS}
-    return {m:{"available":compatible(model,m) is None,"reason":compatible(model,m)} for m in METHODS}
+        return {m:{"available":True,"provider":"scipy "+scipy.__version__,"options":METHOD_OPTIONS.get(m,{})} for m in METHODS}
+    return {m:{"available":compatible(model,m) is None,"reason":compatible(model,m),"options":METHOD_OPTIONS.get(m,{})} for m in METHODS}
 
 def compatible(p,m):
     if m not in METHODS: return "unknown method"
@@ -109,6 +109,12 @@ def solve(problem,request=None,*,on_event=None):
     def budget():
         if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
         if out["counts"]["objective"] is not None and out["counts"]["objective"]>=local_eval_ceiling: raise BudgetExceeded("evaluation_limit")
+    def constraint_budget():
+        if time.monotonic()-start>=req.time_seconds:raise BudgetExceeded("time_limit")
+        if out["counts"]["constraint"]>=req.max_constraint_evaluations:
+            out["warnings"].append("Explicit nonlinear constraint evaluation budget reached.")
+            raise BudgetExceeded("evaluation_limit")
+        out["counts"]["constraint"]+=1
     def checked_candidate(x):
         out["counts"]["verification_objective"]+=len(p.objectives)
         out["counts"]["verification_constraint"]+=len(p.linear_rows)+len(p.nonlinear_rows)
@@ -165,15 +171,16 @@ def solve(problem,request=None,*,on_event=None):
                 objective(lo.copy())
                 if hi[0]!=lo[0]:
                     objective(hi.copy())
-                    result=optimize.minimize_scalar(lambda x:objective(np.array([x])),bounds=(lo[0],hi[0]),method="bounded",options={"maxiter":req.max_iterations})
+                    result=optimize.minimize_scalar(lambda x:objective(np.array([x])),bounds=(lo[0],hi[0]),method="bounded",options={"maxiter":req.max_iterations,"xatol":req.options.get("xatol",1e-5)})
                     rawx=np.array([result.x])
                 else:
                     out["termination"]="completed"
             elif method=="differential-evolution":
-                minimum_population=max(5,10*max(1,int(np.count_nonzero(lo!=hi))))
+                popsize=req.options.get("popsize",10)
+                minimum_population=max(5,popsize*max(1,int(np.count_nonzero(lo!=hi))))
                 if req.max_evaluations<minimum_population:
                     out["warnings"].append(f"Minimum initial population requires {minimum_population} objective evaluations; budget permits only partial initialization, no generation completed.")
-                result=optimize.differential_evolution(objective,list(zip(lo,hi)),seed=np.random.Generator(np.random.PCG64(seed)),popsize=10,maxiter=req.max_iterations,polish=False,workers=1,updating="immediate",tol=1e-8)
+                result=optimize.differential_evolution(objective,list(zip(lo,hi)),seed=np.random.Generator(np.random.PCG64(seed)),popsize=popsize,maxiter=req.max_iterations,polish=False,workers=1,updating="immediate",tol=req.options.get("tol",1e-8))
             else:
                 def run(x,alg,maxiter):
                     cons=[]
@@ -182,24 +189,22 @@ def solve(problem,request=None,*,on_event=None):
                         cons.append(optimize.LinearConstraint(A,[r.lower if r.lower is not None else -np.inf for r in p.linear_rows],[r.upper if r.upper is not None else np.inf for r in p.linear_rows]))
                     for i,row in enumerate(p.nonlinear_rows):
                         def fun(z,i=i):
-                            out["counts"]["constraint"]+=1
-                            if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
+                            constraint_budget()
                             return ev.nonlinear(i,z*scale)
                         def row_jac(z,i=i):
                             def evaluated(x):
-                                out["counts"]["constraint"]+=1
-                                if time.monotonic()-start>=req.time_seconds:raise BudgetExceeded("time_limit")
+                                constraint_budget()
                                 return ev.nonlinear(i,x)
                             return gradient(p,z*scale,evaluated)*scale
                         cons.append(optimize.NonlinearConstraint(fun,-np.inf if row.lower is None else row.lower,np.inf if row.upper is None else row.upper,jac=row_jac))
                     opts={"maxiter":maxiter}
-                    if alg=="SLSQP": opts["ftol"]=1e-12
-                    if alg in ("BFGS","L-BFGS-B"): opts["gtol"]=min(req.tolerances.stationarity,1e-7)
+                    if alg=="SLSQP": opts["ftol"]=req.options.get("ftol",1e-12)
+                    if alg in ("BFGS","L-BFGS-B"): opts["gtol"]=req.options.get("gtol",min(req.tolerances.stationarity,1e-7))
                     r=optimize.minimize(lambda z:objective(z*scale),x/scale,method=alg,jac=lambda z:jac(z*scale)*scale,bounds=None if alg=="BFGS" else list(zip(lo/scale,hi/scale)),constraints=cons,callback=lambda z:callback(z*scale),options=opts)
                     r.x=r.x*scale
                     return r
                 if method=="multistart":
-                    count=min(8,req.max_iterations,req.max_evaluations)
+                    count=min(req.options.get("starts",8),req.max_iterations,req.max_evaluations)
                     seeds=[int.from_bytes(hashlib.sha256(canonical_bytes([seed,"start",i])).digest()[:8],"big") for i in range(count)]
                     starts=[x0]+[np.random.Generator(np.random.PCG64(z)).uniform(lo,hi) for z in seeds[1:]]
                     out["attempts"]=[]
@@ -280,7 +285,7 @@ def solve(problem,request=None,*,on_event=None):
                     if o.kind=="quadratic":return s*(np.asarray(o.matrix)@x+np.asarray(o.coefficients))
                     return gradient(p,x,diagnostic)
                 def row_eval(i,x):
-                    budget();out["counts"]["constraint"]+=1
+                    constraint_budget()
                     return ev.nonlinear(i,x)
                 cert=nonlinear_stationarity(p,best,req.tolerances,diag_jac,lambda i,x:gradient(p,x,lambda z:row_eval(i,z)),row_eval)
                 out["certificate"]=cert

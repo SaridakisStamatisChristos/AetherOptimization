@@ -1,5 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
+let methodInfo={};
 let nonce="",current=null,job=null,run=null,model=null,edited=true,sourceDirty=false,history=[],timer=null,submitted=new Map();
 const message=x=>{$("status").textContent=x};
 async function api(path,body){
@@ -28,10 +29,11 @@ function variables(){
 }
 async function validate(){
   sync();const r=await api("/models/validate",model);
+  methodInfo=r.methods;
   $("method").replaceChildren();
   const auto=document.createElement("option");auto.value="auto";auto.textContent="auto";$("method").append(auto);
   for(const [k,v] of Object.entries(r.methods)){if(v.available){const o=document.createElement("option");o.value=k;o.textContent=k;$("method").append(o)}}
-  $("errors").textContent="";variables();forms();return r;
+  $("errors").textContent="";variables();forms();showOptions();return r;
 }
 function download(name,data,type="application/json"){
   const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)
@@ -43,7 +45,7 @@ async function start(kind,weighted=false){
   await validate();
   if([...$("method").options].some(o=>o.value===selected))$("method").value=selected;
   const seed=Number($("seed").value);if(!Number.isSafeInteger(seed)||seed<0)throw Error("Browser seed must be a nonnegative safe integer");
-  const request={method_id:$("method").value,max_evaluations:Number($("budget").value),time_seconds:Number($("seconds").value),seed};
+  const request={method_id:$("method").value,max_evaluations:Number($("budget").value),max_iterations:Number($("iterations").value),max_constraint_evaluations:Number($("constraintbudget").value),options:JSON.parse($("methodoptions").value),time_seconds:Number($("seconds").value),seed};
   const values=$("values").value.split(",").map(Number);
   const options=kind==="pareto"?(weighted?{weights:JSON.parse($("weights").value),scales:JSON.parse($("scales").value)}:{epsilons:values}):kind==="sweep"?{parameter:$("parameter").value,values}:kind==="compare"?{methods:$("comparemethods").value.split(",").map(x=>x.trim()).filter(Boolean)}:{};
   const created=await api("/jobs",{model,request,kind,options});
@@ -212,3 +214,6 @@ function experimentView(result){
 function showExperiment(){const item=experimentItems[Number($("experimentpoint").value)];$("experimentdetail").textContent=item?JSON.stringify(item.detail,null,2):"No observed runs"}
 $("experimentpoint").addEventListener("change",showExperiment);
 $("experimentplot").addEventListener("click",e=>{const [x,y]=localPoint(e,$("experimentplot"));let best=null,dist=Infinity;for(const p of experimentPoints){const d=(p.x-x)**2+(p.y-y)**2;if(d<dist){best=p;dist=d}}if(best){$("experimentpoint").value=best.i;showExperiment()}});
+
+function showOptions(){$("optionhelp").textContent=JSON.stringify(methodInfo[$("method").value]?.options??{},null,2)}
+$("method").addEventListener("change",showOptions);

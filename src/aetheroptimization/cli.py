@@ -16,7 +16,7 @@ def main(argv=None):
     x=sub.add_parser("examples");x.add_argument("action",choices=["list","copy"]);x.add_argument("id",nargs="?");x.add_argument("path",nargs="?")
     v=sub.add_parser("validate");v.add_argument("model")
     for cmd in ("solve","compare","sweep","pareto","replay"):
-        q=sub.add_parser(cmd);q.add_argument("model");q.add_argument("--output",required=True);q.add_argument("--method",default="auto");q.add_argument("--seed",type=int);q.add_argument("--max-evaluations",type=int,default=10000);q.add_argument("--max-iterations",type=int,default=1000);q.add_argument("--time-limit",type=float,default=30);q.add_argument("--json",action="store_true")
+        q=sub.add_parser(cmd);q.add_argument("model");q.add_argument("--output",required=True);q.add_argument("--method",default="auto");q.add_argument("--seed",type=int);q.add_argument("--max-evaluations",type=int,default=10000);q.add_argument("--max-iterations",type=int,default=1000);q.add_argument("--max-constraint-evaluations",type=int,default=1000000);q.add_argument("--options",default="{}");q.add_argument("--time-limit",type=float,default=30);q.add_argument("--json",action="store_true")
         q.add_argument("--allow-no-candidate",action="store_true");q.add_argument("--require-claim",choices=["numerical-global","feasible","solver-reported"])
         if cmd=="compare":q.add_argument("--methods",required=True)
         if cmd=="sweep":q.add_argument("--parameter",required=True);q.add_argument("--values",required=True)
@@ -59,7 +59,7 @@ def main(argv=None):
         if a.command=="replay":
             p,old=load_run(a.model);req=SolveRequest.model_validate(old["request"])
         else:
-            p=ProblemSpec.load(a.model);req=SolveRequest(method_id=a.method,seed=a.seed,max_evaluations=a.max_evaluations,max_iterations=a.max_iterations,time_seconds=a.time_limit)
+            p=ProblemSpec.load(a.model);req=SolveRequest(method_id=a.method,seed=a.seed,max_evaluations=a.max_evaluations,max_iterations=a.max_iterations,time_seconds=a.time_limit,max_constraint_evaluations=a.max_constraint_evaluations,options=json.loads(a.options))
         if a.command in ("solve","replay"):
             r=solve(p,req);save_run(a.output,p,r);emit(r)
             if r["termination"] in ("unsupported","backend_unavailable"):return 3

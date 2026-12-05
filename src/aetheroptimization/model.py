@@ -211,12 +211,35 @@ class Tolerances(Frozen):
     stationarity: Positive = Field(default=1e-6, le=1e-2)
     gap: Positive = Field(default=1e-7, le=1e-3)
 
+# Public, bounded method-specific options. No arbitrary provider kwargs.
+METHOD_OPTIONS={
+    "scalar-bounded":{"xatol":("float",1e-12,1e-2)},
+    "bfgs":{"gtol":("float",1e-12,1e-3)},
+    "lbfgsb":{"gtol":("float",1e-12,1e-3)},
+    "slsqp":{"ftol":("float",1e-14,1e-6)},
+    "qp-small":{"ftol":("float",1e-14,1e-6)},
+    "multistart":{"starts":("int",1,64),"gtol":("float",1e-12,1e-3)},
+    "differential-evolution":{"popsize":("int",5,100),"tol":("float",1e-12,1e-3)},
+}
 class SolveRequest(Frozen):
     method_id: str = "auto"
     seed: int | None = Field(default=None, ge=0, lt=2**64)
     initial_point: tuple[Finite, ...] | None = None
     max_evaluations: int = Field(default=10000, gt=0, le=1000000)
     max_iterations: int = Field(default=1000, gt=0, le=1000000)
+    max_constraint_evaluations: int = Field(default=1000000, gt=0, le=1000000)
+    options: dict[str, int | float] = Field(default_factory=dict)
     time_seconds: Positive = Field(default=30., le=3600.)
     max_trace_rows: int = Field(default=10000, ge=3, le=100000)
     tolerances: Tolerances = Field(default_factory=Tolerances)
+
+    @model_validator(mode="after")
+    def check_options(self):
+        allowed=METHOD_OPTIONS.get(self.method_id,{})
+        for key,value in self.options.items():
+            if key not in allowed:raise ValueError("unsupported method option: "+key)
+            kind,lo,hi=allowed[key]
+            if (kind=="int" and type(value) is not int) or type(value) not in (int,float) or not math.isfinite(value) or not lo<=value<=hi:
+                raise ValueError("invalid method option: "+key)
+        object.__setattr__(self,"options",freeze(self.options))
+        return self

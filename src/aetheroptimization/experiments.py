@@ -66,7 +66,7 @@ def compare(p,methods,request=None,*,total_evaluations=None,total_seconds=None):
     for i,m in enumerate(methods):
         remaining=seconds-(time.monotonic()-start)
         if remaining<=0:not_started.append({"index":i,"method":m,"reason":"experiment_time_limit"});continue
-        q=req.model_copy(update={"method_id":m,"seed":child_seed(seed,[i,m]),"max_evaluations":allocated,"time_seconds":min(req.time_seconds,remaining)})
+        q=SolveRequest.model_validate(dict(req.model_dump(mode="json"),method_id=m,seed=child_seed(seed,[i,m]),max_evaluations=allocated,time_seconds=min(req.time_seconds,remaining)))
         runs.append(solve(p,q))
     return {"kind":"compare","model_hash":p.model_hash,"runs":runs,"not_started":not_started,"seed":seed,"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
 
