@@ -26,7 +26,9 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument("--output",type=Path,required=True);a=parser.parse_args()
     a.output.mkdir(parents=True,exist_ok=True)
     port=18767;url="http://127.0.0.1:"+str(port)
-    p=subprocess.Popen([sys.executable,"-m","aetheroptimization","serve","--port",str(port)])
+    import tempfile
+    storage=tempfile.TemporaryDirectory(prefix="aetheropt-browser-checkpoints-")
+    p=subprocess.Popen([sys.executable,"-m","aetheroptimization","serve","--port",str(port),"--checkpoint-dir",storage.name])
     try:
         for i in range(100):
             try:
@@ -204,6 +206,32 @@ def main():
                 expect(page.locator("#history option")).to_have_count(before+1,timeout=45000)
                 objective(page,10)
                 expect(page.locator("#figure")).to_be_visible(timeout=30000)
+                page.locator("summary").filter(has_text="Animation export").click()
+                page.locator("#animationfps").fill("2");page.locator("#animationduration").fill("1")
+                page.click("#animate")
+                expect(page.locator("#animationframes")).to_be_enabled(timeout=60000)
+                manifest=json.loads(page.locator("#animationresult").text_content())
+                assert manifest["frames"]==2 and manifest["width"]==1280 and manifest["height"]==720
+                assert manifest["event_kinds"][-1]=="status"
+                with page.expect_download() as downloaded:page.click("#animationframes")
+                downloaded.value.save_as(a.output/"browser-frames.zip")
+                import hashlib
+                with zipfile.ZipFile(a.output/"browser-frames.zip") as z:
+                    assert z.testzip() is None
+                    stored=json.loads(z.read("manifest.json"));assert stored==manifest
+                    for name,sha in manifest["frame_sha256"].items():assert hashlib.sha256(z.read(name)).hexdigest()==sha
+                if manifest["status"]=="mp4_verified":
+                    with page.expect_download() as downloaded:page.click("#animationmp4")
+                    downloaded.value.save_as(a.output/"browser-animation.mp4")
+                    assert hashlib.sha256((a.output/"browser-animation.mp4").read_bytes()).hexdigest()==manifest["mp4_sha256"]
+                else:
+                    expect(page.locator("#animationmp4")).to_be_disabled()
+                    assert manifest["warning"]
+                page.locator("summary").filter(has_text="Persistent sweep recovery").click()
+                page.click("#checkpointrefresh")
+                expect(page.locator("#checkpointlist option")).to_have_count(1)
+                expect(page.locator("#checkpointinfo")).to_contain_text('"state": "complete"')
+                expect(page.locator("#checkpointresume")).to_be_disabled()
                 # Preview and reimport a neutral CSV without altering the model until applied.
                 page.locator("summary").filter(has_text="Coefficient CSV").click()
                 with page.expect_download() as downloaded:page.click("#exportcsv")

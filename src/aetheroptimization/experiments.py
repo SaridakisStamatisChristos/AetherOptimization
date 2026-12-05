@@ -167,6 +167,9 @@ def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,r
             k=x["result"]["termination"] if x.get("result") is not None else x["state"]
             status[k]=status.get(k,0)+1
         result={"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":rows,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in rows),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":prior_actual+elapsed,"charged_seconds":prior_seconds+elapsed,"charged_evaluations":charged,"native_evaluation_counts":"unavailable; allocated budget charged, not zero"}}
+        if len(names)==1:
+            result["parameter"]=names[0]
+            result["runs"]=[dict(row,coordinate=row["coordinates"][names[0]]) for row in rows]
         if on_checkpoint is not None:
             result.update(pending=pending,checkpoint_finished=finished)
             on_checkpoint(result)

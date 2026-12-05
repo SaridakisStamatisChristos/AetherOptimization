@@ -14,8 +14,8 @@ def test_render():
     assert data["render_evaluations"]==441
     assert frame_map(13,5)==[0,3,6,9,12]
 
-def test_web():
-    with TestClient(create_app(),base_url="http://127.0.0.1:8767") as client:
+def test_web(tmp_path):
+    with TestClient(create_app(checkpoint_dir=tmp_path/"checkpoints"),base_url="http://127.0.0.1:8767") as client:
         assert client.get("/").status_code==200
         assert client.get("/",headers={"host":"evil.example"}).status_code==403
         assert client.get("/",headers={"origin":"http://evil.example"}).status_code==403

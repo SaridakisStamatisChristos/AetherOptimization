@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let methodInfo={},runModels=new Map();
+let methodInfo={},runModels=new Map(),animationJob=null,checkpoints=[];
 let nonce="",current=null,job=null,run=null,model=null,edited=true,sourceDirty=false,history=[],timer=null,submitted=new Map();
 const message=x=>{$("status").textContent=x};
 async function api(path,body){
@@ -61,6 +61,12 @@ async function poll(){
   if(s.state==="running"){setTimeout(()=>poll().catch(fail),300);return}
   job=null;$("cancel").disabled=true;
   message(s.state+(edited?" — historical model":""));
+  if(s.kind==="animation"){
+    $("animationresult").textContent=JSON.stringify(s.result??{state:s.state,error:s.error},null,2);
+    if(s.state==="finished"){animationJob=s.id;$("animationmp4").disabled=s.result.status!=="mp4_verified";$("animationframes").disabled=false;$("animationmanifest").disabled=false}
+    return
+  }
+  if(s.kind==="sweep")await refreshCheckpoints();
   if(s.kind==="sensitivity"){$("sensitivityresult").textContent=JSON.stringify(s.result??{error:s.error,state:s.state},null,2);return}
   if(s.state!=="finished"){$("errors").textContent=s.error||s.state;if(!s.result)return}
   run=s.result;history.push({id:current,kind:s.kind,run});const entry=document.createElement("option");entry.value=current;entry.textContent=s.kind+" · "+current; $("history").append(entry);$("history").value=current;$("download").disabled=false;
@@ -91,7 +97,7 @@ bind("download",()=>{if(run)download("result.json",JSON.stringify(run,null,2))})
 bind("exportplot",async()=>{if(current){const r=await fetch("/api/v1/jobs/"+current+"/plot?"+plotQuery("svg"));if(!r.ok)throw Error("Plot unavailable");download("figure.svg",await r.text(),"image/svg+xml")}});
 $("model").addEventListener("input",()=>{sourceDirty=true;edit()});$("timeline").addEventListener("input",showEvent);
 $("import").addEventListener("change",async e=>{try{const f=e.target.files[0];if(f.size>8*1024*1024)throw Error("Import too large");model=JSON.parse(await f.text());source();await validate()}catch(err){fail(err)}});
-(async()=>{nonce=(await api("/session")).nonce;for(const id of await api("/examples")){const o=document.createElement("option");o.value=id;o.textContent=id;$("gallery").append(o)}model=await api("/examples/"+$("gallery").value);source();await validate();message("Ready")})().catch(fail);
+(async()=>{nonce=(await api("/session")).nonce;for(const id of await api("/examples")){const o=document.createElement("option");o.value=id;o.textContent=id;$("gallery").append(o)}model=await api("/examples/"+$("gallery").value);source();await validate();await refreshCheckpoints();message("Ready")})().catch(fail);
 
 function control(box,name,value,convert,change,options){
  const l=document.createElement("label");l.textContent=name;const a=document.createElement(options?"select":"input");a.setAttribute("aria-label",name);
@@ -241,3 +247,40 @@ function showSummary(result,sourceModel,historical){
 }
 bind("exportdata",async()=>{if(!current||!run?.trace)throw Error("Select a scalar run");download("plot-data.json",JSON.stringify(await api("/jobs/"+current+"/data?"+plotQuery("svg")),null,2))});
 bind("sensitivity",async()=>{if(!current||job)throw Error("Select a completed LP");const x=await api("/jobs/"+current+"/sensitivity",{row:$("sensitivityrow").value,side:$("sensitivityside").value,delta:Number($("sensitivitydelta").value)});job=x.id;$("cancel").disabled=false;message("Running sensitivity");await poll()});
+
+async function refreshCheckpoints(){
+ const selected=$("checkpointlist").value;checkpoints=await api("/checkpoints");
+ const select=$("checkpointlist");select.replaceChildren();
+ for(const c of checkpoints){const o=document.createElement("option");o.value=c.id;o.textContent=(c.model_id??c.id)+" · "+c.state+" · "+(c.completed??0)+"/"+(c.total??"?");select.append(o)}
+ if(checkpoints.some(c=>c.id===selected))select.value=selected;
+ showCheckpoint();
+}
+function showCheckpoint(){
+ const c=checkpoints.find(x=>x.id===$("checkpointlist").value);
+ $("checkpointinfo").textContent=c?JSON.stringify(c,null,2):"No saved sweeps";
+ $("checkpointresume").disabled=!!job||!c?.can_resume;
+}
+$("checkpointlist").addEventListener("change",showCheckpoint);
+bind("checkpointrefresh",refreshCheckpoints);
+bind("checkpointresume",async()=>{
+ if(job)throw Error("A run is already active");
+ const c=checkpoints.find(x=>x.id===$("checkpointlist").value);if(!c?.can_resume)throw Error("Checkpoint unavailable");
+ const created=await api("/checkpoints/"+c.id+"/resume",{});
+ model=created.model;source();await validate();
+ runModels.set(created.id,JSON.parse(JSON.stringify(model)));job=created.id;current=job;run=null;edited=false;
+ $("interactive").hidden=true;$("experimentview").hidden=true;$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;
+ clearInterval(timer);timer=null;$("result").textContent=$("experiment").textContent=$("event").textContent="";
+ $("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("download").disabled=true;
+ showSummary(null,model,false);$("cancel").disabled=false;$("checkpointresume").disabled=true;message("Resuming saved sweep");await poll()
+});
+bind("animate",async()=>{
+ if(job||!current||!run)throw Error("Select a recorded run and wait for active jobs");
+ const options={fps:Number($("animationfps").value),duration:Number($("animationduration").value),resolution:$("animationresolution").value};
+ if(!run.trace){if($("experimentview").hidden||!experimentItems.length)throw Error("Select an experiment child");options.child=Number($("experimentpoint").value)}
+ const created=await api("/jobs/"+current+"/animation",options);
+ animationJob=null;for(const id of ["animationmp4","animationframes","animationmanifest"])$(id).disabled=true;
+ $("animationresult").textContent="Rendering recorded events locally…";job=created.id;$("cancel").disabled=false;message("Rendering animation");await poll()
+});
+for(const [id,format,name] of [["animationmp4","mp4","trajectory.mp4"],["animationframes","frames","frames.zip"],["animationmanifest","manifest","manifest.json"]]){
+ bind(id,()=>{if(!animationJob)throw Error("No completed animation");const a=document.createElement("a");a.href="/api/v1/jobs/"+animationJob+"/animation?format="+format;a.download=name;a.click()})
+}
