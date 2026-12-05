@@ -92,9 +92,12 @@ def sweep(p,parameter,values,request=None,**options):
     for child in r["runs"]:child["coordinate"]=child["coordinates"][parameter]
     return r
 
-def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,resume=None):
-    """Ordered one/two-dimensional grid, allocated per-child budgets and explicit resume."""
+def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,resume=None,on_checkpoint=None):
+    """Ordered grid; optional durable snapshots before/after each child.
+    A lost in-flight attempt reserves its entire allocation, never a fabricated result.
+    """
     from .result import ResultContract
+    from .project import _checked_model_run
     req=request or SolveRequest()
     if not 1<=len(axes)<=2 or any(k not in p.parameters for k in axes):raise ValueError("one or two declared parameter axes required")
     names=list(axes);values=[list(axes[k]) for k in names]
@@ -104,57 +107,93 @@ def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,r
     seed=req.seed if req.seed is not None else (resume.get("seed") if resume is not None else secrets.randbits(64))
     if type(seed) is not int or not 0<=seed<2**64:raise ValueError("invalid experiment seed")
     identity={"parent_hash":p.model_hash,"axes":[[k,v] for k,v in zip(names,values)],"request":req.model_dump(mode="json"),"seed":seed,"total_evaluations":total,"total_seconds":seconds}
-    experiment_hash=hashlib.sha256(canonical_bytes(identity)).hexdigest()
-    prior={}
+    def digest(x):return hashlib.sha256(canonical_bytes(x)).hexdigest()
+    experiment_hash=digest(identity)
+    grid=[dict(zip(names,v)) for v in product(*values)]
+    def model_at(i):
+        q=p
+        for name,value in grid[i].items():q=parameter_model(q,name,float(value))
+        return q
+    def history(previous):
+        if previous is None:return []
+        return [*previous.get("previous_attempts",[]),{k:v for k,v in previous.items() if k!="previous_attempts"}]
+    def check_reservation(record,q,i):
+        child=SolveRequest.model_validate(record["request"])
+        if record["reservation_sha256"]!=digest({k:record[k] for k in ("index","coordinates","model","request")}):raise ValueError("reservation digest mismatch")
+        if record["index"]!=i or record["coordinates"]!=grid[i] or ProblemSpec.model_validate(record["model"]).model_hash!=q.model_hash:raise ValueError("reservation identity mismatch")
+        expected=req.model_copy(update={"seed":child_seed(seed,["sweep",i,grid[i]]),"max_evaluations":child.max_evaluations,"time_seconds":child.time_seconds})
+        if child.model_dump(mode="json")!=expected.model_dump(mode="json") or child.max_evaluations>allocated or child.time_seconds>req.time_seconds:raise ValueError("reservation request mismatch")
+        return child
+    prior={};prior_actual=0.;prior_seconds=0.;charged=0
     if resume is not None:
         if resume.get("experiment_hash")!=experiment_hash:raise ValueError("resume experiment identity mismatch")
-        prior={x["index"]:x for x in resume.get("runs",[])}
-    prior_seconds=0.;charged=0
-    if resume is not None:
-        prior_seconds=float(resume["budget"]["actual_seconds"])
-        if not math.isfinite(prior_seconds) or prior_seconds<0:raise ValueError("invalid cumulative time")
-        for item in prior.values():
+        records=resume.get("runs",[])
+        prior={x["index"]:x for x in records}
+        if len(prior)!=len(records) or any(type(i) is not int or not 0<=i<size for i in prior):raise ValueError("invalid checkpoint indices")
+        prior_actual=float(resume["budget"]["actual_seconds"])
+        prior_seconds=float(resume["budget"].get("charged_seconds",prior_actual))
+        if not all(math.isfinite(v) and v>=0 for v in (prior_actual,prior_seconds)) or prior_seconds<prior_actual:raise ValueError("invalid cumulative time")
+        pending=resume.get("pending")
+        if pending is not None:
+            i=pending["index"]
+            if type(i) is not int or not 0<=i<size:raise ValueError("invalid in-flight index")
+            child=check_reservation(pending,model_at(i),i)
+            prior_seconds+=child.time_seconds
+            prior[i]=dict(pending,state="interrupted_checkpoint",result=None,previous_attempts=history(prior.get(i)))
+        for i,item in prior.items():
+            q=model_at(i)
             for attempt in [*item.get("previous_attempts",[]),item]:
+                if attempt["index"]!=i or attempt["coordinates"]!=grid[i] or ProblemSpec.model_validate(attempt["model"]).model_hash!=q.model_hash:raise ValueError("resume attempt identity mismatch")
                 old=attempt.get("result")
                 if old is not None:
-                    ResultContract.model_validate(old)
-                    expected=hashlib.sha256(canonical_bytes({"model":attempt["model"],"result":old})).hexdigest()
-                    if expected!=attempt.get("manifest_sha256"):raise ValueError("resume attempt hash mismatch")
+                    if digest({"model":attempt["model"],"result":old})!=attempt.get("manifest_sha256"):raise ValueError("resume attempt hash mismatch")
+                    _checked_model_run(q,old)
+                    child=SolveRequest.model_validate(old["request"])
+                    expected=req.model_copy(update={"seed":child_seed(seed,["sweep",i,grid[i]]),"max_evaluations":child.max_evaluations,"time_seconds":child.time_seconds})
+                    if child.model_dump(mode="json")!=expected.model_dump(mode="json") or child.max_evaluations>allocated or child.time_seconds>req.time_seconds:raise ValueError("resume child request mismatch")
                     count=old["counts"].get("objective")
-                    charged+=old["request"]["max_evaluations"] if count is None else count
+                    if count is not None and (type(count) is not int or not 0<=count<=child.max_evaluations):raise ValueError("invalid prior evaluation count")
+                    charged+=child.max_evaluations if count is None else count
+                elif attempt.get("state")=="interrupted_checkpoint":
+                    charged+=check_reservation(attempt,q,i).max_evaluations
         if charged>total:raise ValueError("resume exceeds experiment budget")
     start=time.monotonic();runs=[]
-    for i,coords in enumerate(product(*values)):
-        coordinates=dict(zip(names,coords));q=p
-        for name,value in coordinates.items():q=parameter_model(q,name,float(value))
-        previous=prior.get(i)
+    def snapshot(pending=None,finished=False):
+        elapsed=time.monotonic()-start
+        merged=dict(prior);merged.update({r["index"]:r for r in runs})
+        rows=[merged[i] for i in sorted(merged)]
+        status={}
+        for x in rows:
+            k=x["result"]["termination"] if x.get("result") is not None else x["state"]
+            status[k]=status.get(k,0)+1
+        result={"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":rows,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in rows),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":prior_actual+elapsed,"charged_seconds":prior_seconds+elapsed,"charged_evaluations":charged,"native_evaluation_counts":"unavailable; allocated budget charged, not zero"}}
+        if on_checkpoint is not None:
+            result.update(pending=pending,checkpoint_finished=finished)
+            on_checkpoint(result)
+        return result
+    snapshot()
+    for i,coordinates in enumerate(grid):
+        q=model_at(i);previous=prior.get(i)
         if previous is not None and previous.get("result") is not None:
-            old=previous["result"];manifest=previous.get("manifest_sha256")
-            expected=hashlib.sha256(canonical_bytes({"model":previous["model"],"result":old})).hexdigest()
-            if manifest!=expected or old.get("model_hash")!=q.model_hash:raise ValueError("resume child identity/hash mismatch")
-            ResultContract.model_validate(old)
+            old=previous["result"]
             if old["termination"]=="completed" and old["candidate_state"]=="feasible":
-                v=verify(q,old["candidate"]["x"],SolveRequest.model_validate(old["request"]).tolerances)
-                if v["state"]!="feasible" or v["objective_values"]!=old["candidate"]["objective_values"]:raise ValueError("resume candidate invalid")
-                runs.append(dict(previous,reused=True));continue
+                runs.append(dict(previous,reused=True));snapshot();continue
         remaining=seconds-prior_seconds-(time.monotonic()-start)
         child_budget=min(allocated,total-charged)
+        record={"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":None,"state":"not_started_budget"}
+        if previous is not None:record["previous_attempts"]=history(previous)
         if remaining<=0 or child_budget<=0:
-            record={"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":None,"state":"not_started_budget"}
-            if previous is not None:record["previous_attempts"]=[*previous.get("previous_attempts",[]),{k:v for k,v in previous.items() if k!="previous_attempts"}]
-            runs.append(record);continue
+            runs.append(record);snapshot();continue
         child=req.model_copy(update={"seed":child_seed(seed,["sweep",i,coordinates]),"max_evaluations":child_budget,"time_seconds":min(req.time_seconds,remaining)})
+        reservation={k:record[k] for k in ("index","coordinates","model")}
+        reservation["request"]=child.model_dump(mode="json");reservation["reservation_sha256"]=digest(reservation)
+        snapshot(reservation)
         r=solve(q,child)
         count=r["counts"].get("objective");charged+=child_budget if count is None else count
-        record={"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":r,"state":"executed","reused":False}
-        record["manifest_sha256"]=hashlib.sha256(canonical_bytes({"model":record["model"],"result":r})).hexdigest()
-        if previous is not None:record["previous_attempts"]=[*previous.get("previous_attempts",[]),{k:v for k,v in previous.items() if k!="previous_attempts"}]
-        runs.append(record)
-    status={}
-    for x in runs:
-        k=x["result"]["termination"] if x.get("result") is not None else x["state"]
-        status[k]=status.get(k,0)+1
-    return {"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":runs,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in runs),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":prior_seconds+time.monotonic()-start,"charged_evaluations":charged,"native_evaluation_counts":"unavailable; allocated budget charged, not zero"}}
+        record.update(result=r,state="executed",reused=False)
+        record["manifest_sha256"]=digest({"model":record["model"],"result":r})
+        runs.append(record);snapshot()
+    return snapshot(finished=True)
 
 def nondominated(points,senses):
     if not senses or any(s not in ("min","max") for s in senses):raise ValueError("invalid objective sense")

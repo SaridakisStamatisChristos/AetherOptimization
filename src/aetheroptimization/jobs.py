@@ -15,6 +15,7 @@ from .model import ProblemSpec,SolveRequest,strict_loads,canonical_bytes
 from .result import SolveResult
 from .project import json_write
 from .verify import verify
+from .checkpoints import CheckpointStore
 
 def _worker(model,request,kind,options,path):
     # Spawned worker only; do not mutate SDK caller environment.
@@ -34,7 +35,16 @@ def _worker(model,request,kind,options,path):
                     stream.write(raw);size+=len(raw)
             if kind=="solve":r=solve(p,req,on_event=flush)
             elif kind=="pareto":r=pareto(p,request=req,**options)
-            elif kind=="sweep":r=sweep(p,request=req,**options)
+            elif kind=="sweep":
+                recovery=options.pop("_checkpoint")
+                store=CheckpointStore(recovery["root"]);id=recovery["id"]
+                with store.lease(id):
+                    raw=store.read(id)
+                    if (raw["sha256"] if raw else None)!=recovery["expected"]:raise ValueError("checkpoint advanced before worker start")
+                    config=store.config(id)
+                    if config["model"]!=p.model_dump(mode="json") or config["request"]!=req.model_dump(mode="json") or config["options"]!=options:raise ValueError("checkpoint input mismatch")
+                    r=sweep(p,request=req,resume=raw["payload"]["snapshot"] if raw else None,on_checkpoint=lambda s:store.write(id,s),**options)
+                    r["checkpoint_id"]=id
             elif kind=="compare":r=compare(p,request=req,**options)
             elif kind=="sensitivity":
                 from .sensitivity import rhs_sensitivity
@@ -45,16 +55,18 @@ def _worker(model,request,kind,options,path):
         json_write(path,{"error":type(exc).__name__+": "+str(exc)})
 
 class JobManager:
-    def __init__(self):
+    def __init__(self,checkpoint_dir=None):
         self.temp=tempfile.TemporaryDirectory(prefix="aetheropt-")
+        self.checkpoints=CheckpointStore(checkpoint_dir if checkpoint_dir is not None else Path(self.temp.name)/"checkpoints")
         self.ctx=mp.get_context("spawn")
         self.jobs={};self.lock=threading.RLock()
-    def submit(self,p,req,kind="solve",options=None):
+    def submit(self,p,req,kind="solve",options=None,*,checkpoint_id=None):
         with self.lock:
             self.refresh()
             if any(j["state"]=="running" for j in self.jobs.values()):raise RuntimeError("compute worker busy")
             if len(self.jobs)>=64:raise RuntimeError("session job limit; restart local session")
             options=dict(options or {})
+            if any(k.startswith("_") or k in ("resume","on_checkpoint") for k in options):raise ValueError("reserved worker option")
             wall=req.time_seconds
             if kind in ("compare","sweep","pareto"):
                 values=options.get("methods") if kind=="compare" else options.get("values") if kind=="sweep" else (options.get("weights") if options.get("weights") is not None else options.get("epsilons"))
@@ -67,8 +79,17 @@ class JobManager:
             id=uuid.uuid4().hex;path=Path(self.temp.name)/(id+".json")
             if req.seed is None and (req.method_id in ("multistart","differential-evolution") or kind!="solve"):
                 req=req.model_copy(update={"seed":secrets.randbits(64)})
+            if kind=="sweep":
+                if set(options)-{"parameter","values","total_evaluations","total_seconds"}:raise ValueError("unsupported sweep options")
+                if checkpoint_id is None:checkpoint_id=self.checkpoints.create(p,req,options)
+                else:
+                    config=self.checkpoints.config(checkpoint_id)
+                    if config["model"]!=p.model_dump(mode="json") or config["request"]!=req.model_dump(mode="json") or config["options"]!=options:raise ValueError("resume input mismatch")
+                with self.checkpoints.lease(checkpoint_id):
+                    raw=self.checkpoints.read(checkpoint_id)
+                options["_checkpoint"]={"root":str(self.checkpoints.root.resolve()),"id":checkpoint_id,"expected":raw["sha256"] if raw else None}
             process=self.ctx.Process(target=_worker,args=(p.model_dump(mode="json"),req.model_dump(mode="json"),kind,options or {},str(path)))
-            job=dict(id=id,state="running",model=p,request=req,kind=kind,path=path,process=process,start=time.monotonic(),wall_seconds=wall,result=None,error=None)
+            job=dict(id=id,state="running",model=p,request=req,kind=kind,path=path,process=process,start=time.monotonic(),wall_seconds=wall,result=None,error=None,checkpoint_id=checkpoint_id)
             # Spawn inherits thread caps before importing NumPy. Restore server env immediately.
             names=("OMP_NUM_THREADS","OPENBLAS_NUM_THREADS","MKL_NUM_THREADS")
             old={k:os.environ.get(k) for k in names}
@@ -81,6 +102,22 @@ class JobManager:
                     else:os.environ[k]=v
             self.jobs[id]=job
             return id
+    def resume_sweep(self,id):
+        with self.lock:
+            c=self.checkpoints.config(id)
+            info=next(x for x in self.checkpoints.list() if x["id"]==id)
+            if not info["can_resume"]:raise ValueError("checkpoint not recoverable: "+info["state"])
+            p=ProblemSpec.model_validate(c["model"]);req=SolveRequest.model_validate(c["request"])
+            job=self.submit(p,req,"sweep",c["options"],checkpoint_id=id)
+            return job,p
+    def _recover_partial(self,j):
+        if j["kind"]!="sweep" or j.get("checkpoint_id") is None:return
+        try:
+            raw=self.checkpoints.read(j["checkpoint_id"])
+            if raw is not None:
+                j["result"]=dict(raw["payload"]["snapshot"],checkpoint_id=j["checkpoint_id"])
+                j["error"]=(j["error"] or "")+" Durable completed children retained; in-flight allocation conservatively charged on resume."
+        except (ValueError,KeyError,TypeError,OSError) as exc:j["error"]=(j["error"] or "")+" Checkpoint rejected: "+str(exc)
     def _stop(self,j,state):
         p=j["process"]
         if p.is_alive():p.terminate();p.join(1)
@@ -90,6 +127,7 @@ class JobManager:
         j["error"]="Worker stopped; only flushed events are retained."
         if j["kind"]=="solve":
             j["result"]=self._interrupted(j,state)
+        else:self._recover_partial(j)
     def _read_events(self,j):
         path=j["path"].with_suffix(".events.jsonl")
         if not path.is_file():return []
@@ -134,7 +172,7 @@ class JobManager:
                 if not p.is_alive():
                     p.join()
                     if not j["path"].is_file():
-                        j["state"]="failed";j["error"]="worker exited without result";continue
+                        j["state"]="failed";j["error"]="worker exited without result";self._recover_partial(j);continue
                     try:
                         if j["path"].stat().st_size>64*1024**2:raise ValueError("result size cap")
                         packet=strict_loads(j["path"].read_bytes())
@@ -148,7 +186,7 @@ class JobManager:
                                 v=verify(j["model"],r["candidate"]["x"],j["request"].tolerances)
                                 if v["state"]!="feasible" or v["objective_values"]!=r["candidate"]["objective_values"]:raise ValueError("worker candidate mismatch")
                         j["result"]=r;j["state"]="finished"
-                    except (ValueError,KeyError,TypeError,OSError) as exc:j["state"]="failed";j["error"]=str(exc)
+                    except (ValueError,KeyError,TypeError,OSError) as exc:j["state"]="failed";j["error"]=str(exc);self._recover_partial(j)
                 elif time.monotonic()-j["start"]>j["wall_seconds"]+2:self._stop(j,"time_limit")
     def get(self,id):
         with self.lock:
