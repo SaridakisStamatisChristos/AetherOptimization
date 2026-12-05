@@ -83,12 +83,31 @@
       "result": "PASS",
       "tests_passed": 101,
       "warnings": 2
+    },
+    {
+      "revision": "341ad8063bf22a87ee65ae2bdbd008e42b86995d",
+      "workflow": 47515639194,
+      "scope": "Prior complete native candidate, four lanes and browser/animation/benchmark gates",
+      "result": "PASS"
+    },
+    {
+      "revision": "682d80beae0e981e90fc60b29e3541db44e10ee9",
+      "workflow": 47518105339,
+      "scope": "Scoped durable hard-kill recovery and actual animation API downloads",
+      "result": "PASS",
+      "tests_passed": 109,
+      "warnings": 2
+    },
+    {
+      "revision": "ee1763e7bb8ad5d06f7fe028e9b6035acb768b9a",
+      "workflow": 47518252728,
+      "scope": "Scoped browser recovery integration candidate",
+      "result": "PASS"
     }
   ],
   "blockers": [
-    "New exact integrated native matrix and artifact review pending.",
-    "D4 hard-killed multi-child checkpoint persistence remains limited; completed-record CLI resume implemented.",
-    "E4 direct browser movie export not implemented; CLI animation and browser playback implemented.",
+    "Exact integrated native matrix and artifact review pending for new recovery and animation implementation.",
+    "Automatic durable restart recovery applies to one-parameter browser sweeps; comparisons and Pareto experiments remain session-local; SDK multi-axis checkpoint callback supported. Native solver internal state is not resumed.",
     "Third-party wheel redistribution not authorized by technical metadata review.",
     "No independent multi-agent runtime attestation; repository connector used due to sandbox DNS."
   ]

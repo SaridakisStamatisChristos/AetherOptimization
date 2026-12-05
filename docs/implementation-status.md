@@ -1,6 +1,6 @@
 # A–F implementation checkpoint
 
-Candidate remains PARTIAL until the new integrated native artifacts and individual acceptance gates are checked. The previous native candidate passed all four lanes; the expanded scoped scientific suite passed 101 tests at `afa4b065`. The original 60-subcampaign handoff remains unchanged; G–L remain specification-only.
+Candidate remains PARTIAL until the new integrated native artifacts and individual acceptance gates are checked. The previous native candidate `341ad806` passed all four lanes; the expanded scoped scientific suite passed 109 tests at `682d80b`, with further browser recovery integration green at `ee1763e`. The original 60-subcampaign handoff remains unchanged; G–L remain specification-only.
 
 ## Current requirement evidence map
 
@@ -24,14 +24,14 @@ Candidate remains PARTIAL until the new integrated native artifacts and individu
 | D1 | Budget caps, deterministic seed allocation, trace retention and sequence gaps | Native worker timeout/cancellation replay. |
 | D2 | F13 budget, per-start evidence, minimum population and repeated seed regression | Pinned native replay. |
 | D3 | F14, duplicate provenance, mixed senses, bounded budgets and nonconvex reference | Native linked chart and CLI parity. |
-| D4 | F15, cumulative budget and interrupted-child resume regression | Hard-killed multi-child worker checkpoint persistence remains limited; CLI resume consumes saved completed experiment records. |
+| D4 | F15, cumulative budget and interrupted-child resume regression | Durable worker checkpoints and browser recovery implemented; scoped hard-kill and server restart tests passed. Exact native/browser replay pending. |
 | D5 | All initial gallery fixture CLI/SDK semantic status comparisons, exchange import, child rendering | Installed smoke on four native lanes. |
 | E1 | Real spawned timeout, cancellation, stale cancel, host/origin and resource guards | Native Windows spawn and browser offline proof. |
 | E2 | Blank F01, edited capacity, history, infeasible and relaxation flows, CSV preview | Native browser replay and visual review. |
 | E3 | Semantic geometry, explicit slices, integer grids, true accepted iterates and candidate status | Native replay and visual review. |
-| E4 | Linked charts, reduced motion, actual first/last events and 180-frame export smoke | Native F13 animation qualification; export via CLI, not a direct browser MP4 button. |
+| E4 | Linked charts, reduced motion, actual first/last events and 180-frame export smoke | Direct browser export implemented; verified MP4 or hashed frame ZIP. Native browser and F13 animation replay pending. |
 | E5 | All fixtures through headless and browser, archive round trip and export | Native captures and visual inspection of new layout. |
-| F1 | 101 scoped tests at afa4b065; independent analytic/exhaustive references and generated cases | Review per-invariant acceptance on exact native candidate. |
+| F1 | 109 scoped tests at 682d80b; independent analytic/exhaustive references and generated cases | Review per-invariant acceptance on exact native candidate. |
 | F2 | Four prior lanes passed; exact transitive wheel hashes and packaged schemas now committed | Native locked reinstall, schema equality, isolated commands and distribution build. |
 | F3 | Prior measured five-repetition workloads; added dense, MIP baseline, RSS, cold import and PNG | Re-measure exact candidate; inspect actual target budgets. |
 | F4 | Original source license, observed wheel metadata and notice copies; distribution boundary | Exact artifact audit; no blanket third-party binary redistribution permission. |
