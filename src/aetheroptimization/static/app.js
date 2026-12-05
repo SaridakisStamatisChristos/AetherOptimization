@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let methodInfo={};
+let methodInfo={},runModels=new Map();
 let nonce="",current=null,job=null,run=null,model=null,edited=true,sourceDirty=false,history=[],timer=null,submitted=new Map();
 const message=x=>{$("status").textContent=x};
 async function api(path,body){
@@ -9,7 +9,7 @@ async function api(path,body){
   if(!r.ok){const e=await r.json();throw Error(typeof e.detail==="string"?e.detail:JSON.stringify(e.detail))}
   return r.json();
 }
-function edit(){edited=true;message("Model edited — displayed run is historical");}
+function edit(){edited=true;message("Model edited — displayed run is historical");if(run?.trace)showSummary(run,runModels.get(current),true)}
 function sync(){if(sourceDirty){model=JSON.parse($("model").value);sourceDirty=false}return model}
 function source(){ sourceDirty=false;$("model").value=JSON.stringify(model,null,2);edit();variables();forms();}
 function variables(){
@@ -29,7 +29,7 @@ function variables(){
 }
 async function validate(){
   sync();const r=await api("/models/validate",model);
-  methodInfo=r.methods;
+  methodInfo=r.methods;$("dimensions").textContent=JSON.stringify(r.dimensions,null,2);
   $("method").replaceChildren();
   const auto=document.createElement("option");auto.value="auto";auto.textContent="auto";$("method").append(auto);
   for(const [k,v] of Object.entries(r.methods)){if(v.available){const o=document.createElement("option");o.value=k;o.textContent=k;$("method").append(o)}}
@@ -44,13 +44,15 @@ async function start(kind,weighted=false){
   sync();const prev=submitted.get(model.id);if(prev&&JSON.stringify(model)!==prev.raw&&model.revision<=prev.revision){model.revision=prev.revision+1;source()}
   await validate();
   if([...$("method").options].some(o=>o.value===selected))$("method").value=selected;
+  else throw Error("Previously selected method is not compatible; select an available method");
   const seed=Number($("seed").value);if(!Number.isSafeInteger(seed)||seed<0)throw Error("Browser seed must be a nonnegative safe integer");
   const request={method_id:$("method").value,max_evaluations:Number($("budget").value),max_iterations:Number($("iterations").value),max_constraint_evaluations:Number($("constraintbudget").value),options:JSON.parse($("methodoptions").value),time_seconds:Number($("seconds").value),seed};
   const values=$("values").value.split(",").map(Number);
   const options=kind==="pareto"?(weighted?{weights:JSON.parse($("weights").value),scales:JSON.parse($("scales").value)}:{epsilons:values}):kind==="sweep"?{parameter:$("parameter").value,values}:kind==="compare"?{methods:$("comparemethods").value.split(",").map(x=>x.trim()).filter(Boolean)}:{};
-  const created=await api("/jobs",{model,request,kind,options});
+  if(kind!=="solve"){if($("totalevals").value!=="")options.total_evaluations=Number($("totalevals").value);if($("totalseconds").value!=="")options.total_seconds=Number($("totalseconds").value)}
+  const created=await api("/jobs",{model,request,kind,options});runModels.set(created.id,JSON.parse(JSON.stringify(model)));
   submitted.set(model.id,{raw:JSON.stringify(model),revision:model.revision});job=created.id;current=job;edited=false;$("interactive").hidden=true;$("experimentview").hidden=true;clearInterval(timer);timer=null;$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;$("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("result").textContent=$("experiment").textContent=$("event").textContent="";$("download").disabled=true;run=null;
-  $("cancel").disabled=false;message("Running");await poll()
+  showSummary(null,model,false);$("cancel").disabled=false;message("Running");await poll()
 }
 async function poll(){
   if(!job)return;
@@ -60,9 +62,9 @@ async function poll(){
   message(s.state+(edited?" — historical model":""));
   if(s.state!=="finished"){$("errors").textContent=s.error||s.state;if(!s.result)return}
   run=s.result;history.push({id:current,kind:s.kind,run});const entry=document.createElement("option");entry.value=current;entry.textContent=s.kind+" · "+current; $("history").append(entry);$("history").value=current;$("download").disabled=false;
-  if(s.kind!=="solve"){$("experiment").textContent=JSON.stringify(run,null,2);experimentView(run);return}
+  if(s.kind!=="solve"){$("experiment").textContent=JSON.stringify(run,null,2);experimentView(run);showSummary(null,runModels.get(current),edited);$("summarytermination").textContent=s.state+" experiment";return}
   $("termination").textContent=run.termination;$("candidate").textContent=run.candidate_state;$("claim").textContent=run.claim;
-  $("result").textContent=JSON.stringify({...run,trace:undefined},null,2);
+  showSummary(run,runModels.get(current),edited);$("result").textContent=JSON.stringify({...run,trace:undefined},null,2);
   $("timeline").max=Math.max(0,run.trace.length-1);$("timeline").value=0;showEvent();await render()
 }
 function showEvent(){ $("event").textContent=JSON.stringify(run?.trace?.[Number($("timeline").value)]??null,null,2)}
@@ -76,7 +78,7 @@ async function render(){
 }
 function fail(e){$("errors").textContent=String(e);message("Action failed")}
 const bind=(id,fn)=>$(id).addEventListener("click",()=>Promise.resolve().then(fn).catch(fail));
-bind("blank",()=>{model={schema_version:"1.0",id:"new-model",revision:1,title:"New model",variables:[{id:"x0",name:"x0",kind:"continuous",lower:null,upper:null}],objectives:[{id:"f",sense:"min",kind:"linear",coefficients:[1]}],linear_rows:[]};source()});
+bind("blank",async()=>{model={schema_version:"1.0",id:"new-model",revision:1,title:"New model",variables:[{id:"x0",name:"x0",kind:"continuous",lower:null,upper:null}],objectives:[{id:"f",sense:"min",kind:"linear",coefficients:[1]}],linear_rows:[]};source();await validate()});
 bind("add",()=>{sync();const i=model.variables.length;model.variables.push({id:"x"+i,name:"x"+i,kind:"continuous",lower:null,upper:null});for(const o of model.objectives){if(Array.isArray(o.coefficients))o.coefficients.push(0);if(o.kind==="quadratic"){o.matrix.forEach(r=>r.push(0));o.matrix.push(Array(i+1).fill(0))}}for(const r of model.linear_rows||[]){if(Array.isArray(r.coefficients))r.coefficients.push(0)}source()});
 bind("load",async()=>{model=await api("/examples/"+$("gallery").value);source();await validate()});
 bind("validate",async()=>{await validate();message("Model validated")});
@@ -127,9 +129,9 @@ for(const [id,type] of [["addlin","linear_rows"],["addnonlin","nonlinear_rows"]]
 bind("addparam",()=>{sync();model.parameters??={};model.parameters[nextid("p",[...Object.keys(model.parameters),...model.variables.map(x=>x.id)])]=0;source()});
 bind("pause",()=>{clearInterval(timer);timer=null});
 bind("play",()=>{clearInterval(timer);if(!run?.trace?.length)return;if($("reducedmotion").checked){message("Manual timeline enabled");return}const slider=$("timeline");slider.value=0;showEvent();timer=setInterval(()=>{if(Number(slider.value)>=Number(slider.max)){clearInterval(timer);timer=null;return}slider.value=Number(slider.value)+1;showEvent()},Number($("speed").value))});
-bind("inspect",async()=>{if(job)throw Error("Wait for active job");const h=history.find(x=>x.id===$("history").value);if(!h)return;current=h.id;run=h.run;edited=true;$("interactive").hidden=true;$("experimentview").hidden=true;message("Historical run · "+h.id);$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;if(h.kind==="solve"){$("termination").textContent=run.termination;$("candidate").textContent=run.candidate_state;$("claim").textContent=run.claim;$("result").textContent=JSON.stringify({...run,trace:undefined},null,2);$("timeline").max=Math.max(0,run.trace.length-1);$("timeline").value=0;showEvent();await render()}else{$("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("result").textContent="";$("experiment").textContent=JSON.stringify(run,null,2);experimentView(run)}});
+bind("inspect",async()=>{if(job)throw Error("Wait for active job");const h=history.find(x=>x.id===$("history").value);if(!h)return;current=h.id;run=h.run;edited=true;$("interactive").hidden=true;$("experimentview").hidden=true;message("Historical run · "+h.id);$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;if(h.kind==="solve"){showSummary(run,runModels.get(current),true);$("termination").textContent=run.termination;$("candidate").textContent=run.candidate_state;$("claim").textContent=run.claim;$("result").textContent=JSON.stringify({...run,trace:undefined},null,2);$("timeline").max=Math.max(0,run.trace.length-1);$("timeline").value=0;showEvent();await render()}else{$("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("result").textContent="";$("experiment").textContent=JSON.stringify(run,null,2);experimentView(run)}});
 bind("archive",async()=>{if(!current)throw Error("No run selected");const r=await fetch("/api/v1/jobs/"+current+"/project");if(!r.ok)throw Error("No scalar project available");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="aether-run.zip";a.click();URL.revokeObjectURL(url)});
-$("project").addEventListener("change",async e=>{try{if(job)throw Error("Wait for active job");const f=e.target.files[0];if(!f||f.size>64*1024*1024)throw Error("Invalid archive size");const r=await fetch("/api/v1/projects/import",{method:"POST",headers:{"X-Aether-Session":nonce},body:f});if(!r.ok)throw Error("Archive rejected");const x=await r.json();model=x.model;source();await validate();current=null;run=x.result;$("download").disabled=false;$("termination").textContent=run.termination;$("candidate").textContent=run.candidate_state;$("claim").textContent=run.claim+" (historical; not recertified)";$("result").textContent=JSON.stringify({...run,trace:undefined},null,2);$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;$("timeline").max=Math.max(0,run.trace.length-1);$("timeline").value=0;showEvent();message(x.warning)}catch(err){fail(err)}});
+$("project").addEventListener("change",async e=>{try{if(job)throw Error("Wait for active job");const f=e.target.files[0];if(!f||f.size>64*1024*1024)throw Error("Invalid archive size");const r=await fetch("/api/v1/projects/import",{method:"POST",headers:{"X-Aether-Session":nonce},body:f});if(!r.ok)throw Error("Archive rejected");const x=await r.json();model=x.model;source();await validate();current=null;run=x.result;showSummary(run,model,true);$("download").disabled=false;$("termination").textContent=run.termination;$("candidate").textContent=run.candidate_state;$("claim").textContent=run.claim+" (historical; not recertified)";$("result").textContent=JSON.stringify({...run,trace:undefined},null,2);$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;$("timeline").max=Math.max(0,run.trace.length-1);$("timeline").value=0;showEvent();message(x.warning)}catch(err){fail(err)}});
 
 function plotQuery(format){
  const q=new URLSearchParams({kind:$("plot").value,format});
@@ -218,3 +220,22 @@ $("experimentplot").addEventListener("click",e=>{const [x,y]=localPoint(e,$("exp
 
 function showOptions(){$("optionhelp").textContent=JSON.stringify(methodInfo[$("method").value]?.options??{},null,2)}
 $("method").addEventListener("change",showOptions);
+
+function showSummary(result,sourceModel,historical){
+ const modelLabel=sourceModel?sourceModel.id+" r"+sourceModel.revision:"—";
+ $("summarymodel").textContent=modelLabel+(historical?" · historical":"");
+ $("summarytermination").textContent=result?.termination??"—";
+ $("summarycandidate").textContent=result?.candidate_state??"—";
+ $("summaryclaim").textContent=result?.claim??"—";
+ $("summaryobjective").textContent=result?.candidate?.objective_values?.map((v,i)=>String(v)+" "+(sourceModel?.objectives?.[i]?.unit??"")).join("; ")??"—";
+ const makeTable=(id,head,rows)=>{
+   const el=$(id);el.replaceChildren();if(!rows.length)return;
+   const table=document.createElement("table"),thead=document.createElement("thead"),tr=document.createElement("tr");
+   head.forEach(label=>{const th=document.createElement("th");th.textContent=label;th.scope="col";tr.append(th)});thead.append(tr);table.append(thead);
+   const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(value=>{const td=document.createElement("td");td.textContent=value??"—";tr.append(td)});body.append(tr)});table.append(body);el.append(table);
+ };
+ makeTable("decisiontable",["Variable","Value","Unit"],result?.candidate?.x?.map((v,i)=>[sourceModel?.variables?.[i]?.id??i,v,sourceModel?.variables?.[i]?.unit])??[]);
+ makeTable("residualtable",["Constraint","Side","Activity","Limit","Violation","Tolerance","State"],(result?.feasibility?.rows??[]).map(r=>[r.id,r.side,r.value,r.limit,r.violation,r.tolerance,r.passed?"Pass":"Violation"]));
+}
+bind("exportdata",async()=>{if(!current||!run?.trace)throw Error("Select a scalar run");download("plot-data.json",JSON.stringify(await api("/jobs/"+current+"/data?"+plotQuery("svg")),null,2))});
+bind("sensitivity",async()=>{if(!current||job)throw Error("Select a completed LP");$("sensitivityresult").textContent=JSON.stringify(await api("/jobs/"+current+"/sensitivity",{row:$("sensitivityrow").value,side:$("sensitivityside").value,delta:Number($("sensitivitydelta").value)}),null,2)});

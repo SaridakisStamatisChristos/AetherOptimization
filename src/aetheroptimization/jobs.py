@@ -1,5 +1,6 @@
 """Spawn-safe local job lifecycle with a hard process boundary."""
 import hashlib
+import math
 import json
 import platform
 import secrets
@@ -50,11 +51,21 @@ class JobManager:
             self.refresh()
             if any(j["state"]=="running" for j in self.jobs.values()):raise RuntimeError("compute worker busy")
             if len(self.jobs)>=64:raise RuntimeError("session job limit; restart local session")
+            options=dict(options or {})
+            wall=req.time_seconds
+            if kind!="solve":
+                values=options.get("methods") if kind=="compare" else options.get("values") if kind=="sweep" else (options.get("weights") if options.get("weights") is not None else options.get("epsilons"))
+                if not isinstance(values,(list,tuple)) or not values:raise ValueError("experiment requires nonempty configurations")
+                n=len(values)
+                if n>(32 if kind=="compare" else 1000):raise ValueError("experiment configuration cap")
+                wall=options.get("total_seconds") if options.get("total_seconds") is not None else min(3600.,req.time_seconds*n)
+                if type(wall) not in (int,float) or not math.isfinite(wall) or not 0<wall<=3600:raise ValueError("invalid experiment wall limit")
+                options["total_seconds"]=wall
             id=uuid.uuid4().hex;path=Path(self.temp.name)/(id+".json")
             if req.seed is None and (req.method_id in ("multistart","differential-evolution") or kind!="solve"):
                 req=req.model_copy(update={"seed":secrets.randbits(64)})
             process=self.ctx.Process(target=_worker,args=(p.model_dump(mode="json"),req.model_dump(mode="json"),kind,options or {},str(path)))
-            job=dict(id=id,state="running",model=p,request=req,kind=kind,path=path,process=process,start=time.monotonic(),result=None,error=None)
+            job=dict(id=id,state="running",model=p,request=req,kind=kind,path=path,process=process,start=time.monotonic(),wall_seconds=wall,result=None,error=None)
             # Spawn inherits thread caps before importing NumPy. Restore server env immediately.
             names=("OMP_NUM_THREADS","OPENBLAS_NUM_THREADS","MKL_NUM_THREADS")
             old={k:os.environ.get(k) for k in names}
@@ -135,7 +146,7 @@ class JobManager:
                                 if v["state"]!="feasible" or v["objective_values"]!=r["candidate"]["objective_values"]:raise ValueError("worker candidate mismatch")
                         j["result"]=r;j["state"]="finished"
                     except (ValueError,KeyError,TypeError,OSError) as exc:j["state"]="failed";j["error"]=str(exc)
-                elif time.monotonic()-j["start"]>j["request"].time_seconds+2:self._stop(j,"time_limit")
+                elif time.monotonic()-j["start"]>j["wall_seconds"]+2:self._stop(j,"time_limit")
     def get(self,id):
         with self.lock:
             self.refresh();j=self.jobs[id]

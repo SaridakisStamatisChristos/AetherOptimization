@@ -30,7 +30,7 @@ def create_app(port=8767):
             try:await task
             except asyncio.CancelledError:pass
             manager.close()
-    app=FastAPI(title="AetherOptimization",version="0.1.0",lifespan=lifespan,docs_url=None,redoc_url=None)
+    app=FastAPI(title="AetherOptimization",version="1.0.0rc1",lifespan=lifespan,docs_url=None,redoc_url=None)
     hosts={f"127.0.0.1:{port}",f"localhost:{port}"}
     @app.middleware("http")
     async def guard(request,call_next):
@@ -72,7 +72,7 @@ def create_app(port=8767):
     async def validate(request:Request):
         try:
             p=ProblemSpec.model_validate(await payload(request))
-            return {"model_hash":p.model_hash,"methods":capabilities(p)}
+            return {"model_hash":p.model_hash,"methods":capabilities(p),"dimensions":{"variables":len(p.variables),"domains":{k:sum(v.kind==k for v in p.variables) for k in ("continuous","integer","binary")},"linear_rows":len(p.linear_rows),"nonlinear_rows":len(p.nonlinear_rows),"nonzeros":sum(sum(v!=0 for v in (r.coefficients.data if hasattr(r.coefficients,"indices") else r.coefficients)) for r in p.linear_rows)}}
         except ValueError as exc:raise HTTPException(422,str(exc))
     @app.post("/api/v1/jobs",status_code=202)
     async def submit(request:Request):
@@ -162,6 +162,17 @@ def create_app(port=8767):
             body=await payload(request)
             return derivative_audit(ProblemSpec.model_validate(body["model"]),body["point"])
         except (ValueError,TypeError,KeyError,ArithmeticError) as exc:raise HTTPException(422,str(exc))
+    @app.post("/api/v1/jobs/{id}/sensitivity")
+    async def sensitivity(id:str,request:Request):
+        from .sensitivity import rhs_sensitivity
+        try:
+            state=manager.get(id)
+            if state["state"]!="finished" or state["kind"]!="solve":raise HTTPException(409,"completed LP required")
+            if any(j["state"]=="running" for j in manager.jobs.values()):raise HTTPException(409,"compute worker busy")
+            body=await payload(request)
+            return await asyncio.to_thread(rhs_sensitivity,manager.jobs[id]["model"],state["result"],body["row"],body["side"],body["delta"])
+        except (ValueError,TypeError,StopIteration) as exc:raise HTTPException(422,str(exc))
+        except KeyError:raise HTTPException(404)
     @app.get("/api/v1/jobs/{id}/publication")
     def publication(id:str):
         from .publication import publication_data
