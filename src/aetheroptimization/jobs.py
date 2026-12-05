@@ -93,7 +93,9 @@ class JobManager:
         with self.lock:
             self.refresh();j=self.jobs[id]
             events=self._read_events(j)
-            return {"events":[e for e in events if e["seq"]>after][:1000],"state":j["state"],"retention":"bounded flushed trace; terminal result retains selected events"}
+            remaining=[e for e in events if e["seq"]>after]
+            page=remaining[:1000]
+            return {"events":page,"state":j["state"],"next_after":page[-1]["seq"] if page else after,"has_more":len(remaining)>len(page),"sequence_gap":any(b["seq"]!=a+1 for a,b in zip([after]+[e["seq"] for e in page],page)),"retention":"bounded flushed trace; terminal result retains selected events"}
     def _interrupted(self,j,state):
         from .solver import auto
         import scipy,numpy
