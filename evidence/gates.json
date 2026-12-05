@@ -8,9 +8,9 @@
     "ci": "none at initial inspection"
   },
   "claims": {
-    "release": "PARTIAL",
-    "native_windows": "UNVERIFIED",
-    "native_ubuntu": "UNVERIFIED"
+    "release": "PARTIAL (rc1)",
+    "native_windows": "VERIFIED for bdd577b",
+    "native_ubuntu": "VERIFIED for bdd577b"
   },
   "gates": [
     {
@@ -103,12 +103,34 @@
       "workflow": 47518252728,
       "scope": "Scoped browser recovery integration candidate",
       "result": "PASS"
+    },
+    {
+      "revision": "bdd577bf1721c2846a20b1c45c35357a96dce064",
+      "workflow": 47518386596,
+      "scope": "Scientific core",
+      "result": "PASS",
+      "tests_passed": 109,
+      "warnings": 2
+    },
+    {
+      "revision": "bdd577bf1721c2846a20b1c45c35357a96dce064",
+      "workflow": 47518392089,
+      "scope": "Four native lanes; browser recovery and frame export on both 3.12 targets; installed-wheel and audit on all; benchmarks on Ubuntu 3.12",
+      "result": "PASS",
+      "artifacts": [
+        15932306218,
+        15932121605,
+        15932500753,
+        15931976922
+      ],
+      "note": "MP4 encoder unavailable; real PNG frame fallback verified. Linux and Windows 3.12 artifacts downloaded and digests matched."
     }
   ],
   "blockers": [
-    "Exact integrated native matrix and artifact review pending for new recovery and animation implementation.",
-    "Automatic durable restart recovery applies to one-parameter browser sweeps; comparisons and Pareto experiments remain session-local; SDK multi-axis checkpoint callback supported. Native solver internal state is not resumed.",
-    "Third-party wheel redistribution not authorized by technical metadata review.",
-    "No independent multi-agent runtime attestation; repository connector used due to sandbox DNS."
+    "Individual full-spec acceptance reconciliation remains conservative; rc1 is not stable v1.0.",
+    "FFmpeg/ffprobe unavailable during native qualification; MP4 encoding unverified in those lanes.",
+    "Automatic restart recovery is browser parameter sweeps only; native solver internal state is not resumed.",
+    "Third-party wheel public redistribution requires separate review.",
+    "No independent multi-agent runtime attestation."
   ]
 }

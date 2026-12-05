@@ -1,77 +1,125 @@
-# AetherOptimization
+<div align="center">
 
-![AetherOptimization architecture](docs/assets/overview.svg)
+<img src="docs/assets/overview.svg" alt="AetherOptimization — local scientific optimization workflow" width="100%">
+
+**A scientific optimization workstation. A reusable computational engine. Your data stays local.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-78d8c9.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](pyproject.toml)
-[![Scientific core](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/workflows/ci.yml/badge.svg)](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions)
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB.svg)](pyproject.toml)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-407a8c.svg)](docs/install.md)
+[![Version](https://img.shields.io/badge/version-1.0.0rc1-7567a8.svg)](CHANGELOG.md)
+[![Scientific core](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/workflows/ci.yml/badge.svg)](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/workflows/ci.yml)
 
-**A local-first scientific optimization workstation and reusable Python SDK.** Model, solve, verify, compare, visualize, and preserve optimization experiments on ordinary CPUs. No paid APIs, cloud login, mandatory GPU or network at runtime.
+[Quick start](#quick-start) · [Scientific engine](#scientific-engine) · [Workbench](#scientific-workbench) · [SDK](#python-sdk) · [Evidence](#measured-performance) · [Roadmap](#roadmap)
 
-**Version 1.0.0rc1 — candidate under qualification.** This designation is not a claim that every acceptance requirement passed. The [master specification](docs/Master-Implementation-Handoff.md), [requirement ledger](evidence/requirements.json), [evidence gates](evidence/gates.json), and [native CI](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions) are the authoritative status sources. Campaigns G–L remain specification-only.
+</div>
 
-## Scientific capabilities
+---
 
-| Method family | Engine / approach | Evidence boundary |
+## What is AetherOptimization?
+
+AetherOptimization brings mathematical programming, numerical optimization and reproducible computational experiments into one CPU-capable, local-first environment. It combines a typed Python SDK, a command-line interface and a browser workstation built on established SciPy/HiGHS numerical methods.
+
+Model a production plan. Solve constrained engineering problems. Explore nonlinear objectives. Compare algorithms under explicit budgets. Inspect an observed Pareto frontier. Save your scientific evidence, resume an interrupted sweep and export the recorded trajectory.
+
+No mandatory GPU, cloud account, paid API or network at runtime.
+
+> **Scientific principle:** termination, candidate feasibility and optimality are three different statements. A provider success flag is not an independent mathematical certificate.
+
+## Scientific engine
+
+| Capability | Method / foundation | Scientific evidence |
 |---|---|---|
-| Continuous linear programming | HiGHS sparse LP | Independently checked primal, dual and gap |
-| Mixed-integer linear programming | HiGHS MILP | Feasible candidate, reported bound and recomputed gap |
-| Bounded scalar optimization | Scalar minimization and endpoints | Best observed or supported claim |
-| Unconstrained / box optimization | BFGS, L-BFGS-B | Independently checked local stationarity where supported |
-| General nonlinear constraints | SLSQP | Original constraint and stationarity checks |
-| Small convex quadratic programming | Constrained minimization and PSD certificate | Numerical global claim only when verified |
-| Global-search heuristics | Multistart, seeded differential evolution | Best observed, not a proof of global optimality |
-| Controlled experiments | Method comparisons, parameter sweeps, weighted and epsilon Pareto | Explicit budgets, provenance and observed nondominance |
+| Linear programming | HiGHS, sparse LP | Original-coordinate feasibility, independently checked primal/dual gap |
+| Mixed-integer programming | HiGHS MILP | Feasible incumbent, reported bound and recomputed gap |
+| Scalar optimization | Bounded scalar minimization | Observed candidates and explicit endpoints |
+| Smooth unconstrained optimization | BFGS | Local stationarity diagnostics |
+| Box-constrained optimization | L-BFGS-B | Projected gradient and bound checks |
+| Nonlinear constrained optimization | SLSQP | Original constraint verification and local diagnostics |
+| Small convex quadratic programs | Constrained minimization | Checked PSD and numerical certificate where supported |
+| Global-search heuristics | Multistart and seeded differential evolution | Best observed, never an unsupported global proof |
+| Scientific experiments | Method comparisons, parameter sweeps, weighted and epsilon Pareto | Deterministic seeds, explicit budgets, observed nondominance |
+
+Immutable declarative models support continuous, integer and binary variables, units, sparse CSR interchange, safe mathematical expressions, explicit constraints and typed results. The engine includes independent analytic derivative audits and bounded exact reference oracles for selected discrete and two-dimensional linear problems.
+
+### A mathematical example
+
+<img src="docs/assets/production.svg" alt="Analytic F01 production planning feasible polygon and optimum" width="100%">
+
+The F01 production-planning fixture reaches objective **10** at **(2, 2)**. Its active constraints, primal feasibility and dual evidence can be inspected separately. The figure is an analytic reference illustration, not a simulated application screenshot.
+
+## Quick start
+
+Requires Python 3.11 or 3.12. Clone the repository and install the studio in a fresh virtual environment.
+
+```sh
+git clone https://github.com/SaridakisStamatisChristos/AetherOptimization.git
+cd AetherOptimization
+python -m venv .venv
+```
+
+Activate on Ubuntu:
+
+```sh
+source .venv/bin/activate
+```
+
+Or on Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Then:
+
+```sh
+python -m pip install '.[studio]'
+aetheropt doctor --json
+aetheropt serve
+```
+
+Open **http://127.0.0.1:8767**. The server binds to loopback; the interface uses local assets. For repeatable offline setup with exact platform-specific wheel hashes, follow [native installation](docs/install.md) and [runtime locks](locks/).
+
+## Scientific workbench
+
+| Model explorer | Scientific canvas | Run inspector |
+|---|---|---|
+| Editable variables and domains | Convergence and landscapes | Solver compatibility and options |
+| Linear / nonlinear constraints | Feasible regions and explicit slices | Termination, feasibility, claim |
+| Objectives, parameters and units | Pan, zoom and actual data inspection | Decisions, residuals and certificates |
+| JSON and coefficient CSV | Observed-event timeline | Budgets, seeds and sensitivity |
+| Gallery and revisions | Pareto and sweep charts | Historical results and exports |
+
+**See the actual workstation:** [Ubuntu browser captures and exported artifacts](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/runs/47518392089/artifacts/15932306218) · [Windows browser captures](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/runs/47518392089/artifacts/15932121605). GitHub Actions artifacts may require authentication and expire under repository retention settings.
+
+### Recovery and animation
+
+<img src="docs/assets/recovery.svg" alt="Durable checkpoint and observed animation export workflow" width="100%">
+
+A browser sweep saves completed child runs before the next child begins. The recovery panel discovers durable checkpoints across restarts, revalidates the completed children, and preserves their run IDs. An interrupted attempt is charged its reserved budget and retried only when the original experiment budget permits.
+
+Animation export renders actual recorded observations at 720p or 1080p with configurable duration and fps. When FFmpeg/ffprobe are available and encoding passes verification, the browser offers MP4; otherwise it offers real numbered PNG frames and their integrity manifest. No invented solver events.
+
+[Recovery and animation documentation](docs/recovery-animation.md)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  M[Typed immutable model] --> V[Validate & canonicalize]
-  V --> P[SciPy / HiGHS adapters]
-  P --> F[Independent original-model feasibility]
-  P --> C[Certificates & bounds]
-  F --> R[Typed result]
-  C --> R
-  R --> S[Local workbench]
-  R --> K[SDK / CLI]
-  R --> A[Reproducible project / publication]
+    A["Immutable problem + request"] --> B["Typed validation / sparse canonicalization"]
+    B --> C["SciPy / HiGHS adapters"]
+    C --> D["Original-model verification"]
+    C --> E["Certificates / bounds"]
+    D --> F["Typed result + observed trace"]
+    E --> F
+    F --> G["SDK / CLI"]
+    F --> H["Browser workstation"]
+    F --> I["Publication / animation"]
+    F --> J["Durable sweep checkpoints"]
+    J -->|"Verified child reuse"| B
 ```
 
-Termination, candidate feasibility and optimality claims are distinct fields. A provider success flag does not certify feasibility or global optimality. Unsupported methods, invalid data and exhausted budgets remain explicit. Exact-rational reference tools independently check bounded discrete and two-dimensional linear problems; numerical certificates are not formal exact proofs.
-
-## Reference problem
-
-![Analytic F01 reference solution](docs/assets/production.svg)
-
-The F01 optimum is 10 at (2, 2). The active capacity constraints and independently checked dual evidence are available in the run result. Explore the other packaged gallery fixtures for free variables, infeasibility, unboundedness, discrete gaps, nonlinear constraints, degeneracy and multiobjective trade-offs.
-
-## Install and run
-
-Python 3.11 or 3.12. See [native/offline installation](docs/install.md) for wheelhouse creation, hashed dependency locking and repeatable offline installation. Development installation:
-
-```sh
-python -m pip install '.[studio,test]'
-aetheropt doctor --json
-aetheropt examples list
-aetheropt examples copy F01-production model.json
-aetheropt solve model.json --method highs-lp --require-claim numerical-global --output runs/first
-aetheropt render runs/first --plot feasible-region --format svg --output first.svg
-aetheropt serve
-```
-
-Open http://127.0.0.1:8767 locally. The server binds to loopback only. The interface uses local static assets and a restricted content security policy.
-
-## Workbench
-
-- Edit variables, bounds, objectives, linear/nonlinear constraints and parameters. Import JSON or preview coefficient CSV before applying.
-- Select compatible methods and bounded options; inspect termination, feasibility, certificates and gaps independently.
-- Explore convergence, objective landscapes, feasible regions, solutions, and explicit higher-dimensional slices. Pan, zoom and inspect data.
-- Compare methods, sweep parameters, and explore observed Pareto trade-offs.
-- Inspect historical runs, replay observed events, export PNG/SVG, project archives and publication ZIPs.
-- Export observed-trace animations directly from the browser (verified MP4 or PNG-frame ZIP fallback), and resume durable local sweeps after interruption. See [recovery and animation](docs/recovery-animation.md) for precise scope and budget semantics.
-
-Real browser captures and benchmark records are produced by [native qualification](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/workflows/native-qualification.yml). The diagrams above are explanatory, not simulated screenshots.
+Local spawned processes isolate computational jobs. Explicit resource limits, original-model reevaluation, deterministic seeds, versioned schemas, canonical hashes and reproducible archives make numerical evidence inspectable instead of merely decorative.
 
 ## Python SDK
 
@@ -80,39 +128,80 @@ from aetheroptimization import ProblemSpec, SolveRequest, solve, derivative_audi
 
 p = ProblemSpec.load("model.json")
 r = solve(p, SolveRequest(method_id="highs-lp"))
+
 print(r.termination, r.candidate_state, r.claim)
 if r.candidate_state == "feasible":
     print(r.candidate.x, r.candidate.objective_values)
     print(derivative_audit(p, r.candidate.x))
 ```
 
-Raw CSR interchange is exposed through `import_csr` and `export_csr`. Project exports preserve canonical model identity, request, evidence and observed trace. Imported historical claims are not automatically recertified.
+Create the example model and run the same engine through the CLI:
 
-See [SDK and CLI examples](docs/sdk-cli.md), [fixture derivations](docs/fixture-derivations.md), [native runtime locks](locks/) and [acceptance checkpoint](docs/implementation-status.md).
+```sh
+aetheropt examples copy F01-production model.json
+aetheropt solve model.json --method highs-lp --require-claim numerical-global --output runs/first
+aetheropt render runs/first --plot feasible-region --format svg --output first.svg
+aetheropt animate runs/first --fps 30 --duration 6 --resolution 1080p --output trajectory.mp4
+```
+
+The optional studio dependencies enable rendering and the browser. SDK solves do not persist data unless explicitly requested. Historical imported evidence is not automatically recertified.
+
+[SDK and CLI reference](docs/sdk-cli.md) · [Fixture derivations](docs/fixture-derivations.md) · [Public schemas](docs/schemas.md)
+
+## Measured performance
+
+<img src="docs/assets/benchmarks.svg" alt="Observed median runtime by workload from five repetitions on the Ubuntu CI runner" width="100%">
+
+Measured on the native Ubuntu 24.04 / Python 3.12 qualification runner (4 logical CPUs, NumPy 2.2.6, SciPy 1.15.3). Five repetitions per workload, zero correctness failures in the 60 recorded repetitions. These are synthetic workload timings, not cross-machine guarantees or speedup claims.
+
+| Workload | Median wall time | p95 |
+|---|---:|---:|
+| Binary knapsack, SDK | 5.53 ms | 7.56 ms |
+| Dense 100-variable × 200-row validation | 16.78 ms | 18.82 ms |
+| 25-case sweep | 67.48 ms | 68.69 ms |
+| Seeded Rastrigin | 166.47 ms | 190.24 ms |
+| Cold SDK import | 340.64 ms | 343.20 ms |
+| 200 × 200 landscape PNG | 876.54 ms | 916.01 ms |
+| 10,000-variable sparse LP, SDK | 1.017 s | 1.033 s |
+
+Raw benchmark data and actual captures: [qualification run 47518392089](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/runs/47518392089). The checked implementation was `bdd577bf`; the benchmark records the PR integration checkout SHA `efdf9493`.
 
 ## Qualification and reproducibility
 
-```sh
-python -m pytest -q
-python tools/schema_export.py qualification/schemas
-python tools/wheelhouse.py prepare wheelhouse
-python tools/wheelhouse.py verify wheelhouse
-python benchmarks/run.py --output qualification/benchmarks
-```
-
-Native qualification targets Ubuntu 24.04 and Windows with both supported Python versions. Tests exercise independent numerical references, adversarial provider outputs, model limits, installed-wheel operation, browser workflows, and measured workloads. The benchmark artifacts record actual timing samples, platform, dependency versions and workload metadata; no unsupported speed-up claims are made. Optional FFmpeg export reports when the encoder is unavailable rather than fabricating a movie.
-
-## Roadmap and contribution
-
-| Campaign | Scope |
+| Verified candidate gate | Observed result |
 |---|---|
-| A–B | Scientific kernel; linear and integer optimization |
-| C–D | Nonlinear optimization; controlled experiments |
-| E–F | Workstation; verification and packaging |
-| G–L | Future expansion, preserved verbatim in the master specification |
+| Scientific regression suite | 109 passed |
+| Ubuntu 24.04 / Python 3.11 and 3.12 | Both passed |
+| Windows / Python 3.11 and 3.12 | Both passed |
+| Browser gallery, form construction, exports and recovery | Both native Python 3.12 lanes passed |
+| Hard-kill sweep recovery | Passed; original completed child retained |
+| Native wheelhouse, offline reinstall and license inventory | Four lanes passed |
+| Animation | 180 actual 720p PNG frames, 30 fps mapping, 6 seconds; encoder absent |
+| Benchmarks | 12 workloads × 5 repetitions, zero correctness failures |
 
-Use [the master handoff](docs/Master-Implementation-Handoff.md) to review acceptance requirements, and [the ledger](evidence/requirements.json) to distinguish implemented functionality from verified evidence. Contributions should include numerical regression or adversarial tests as appropriate. Do not silently downgrade evidence requirements to achieve green CI.
+[Scientific CI](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/runs/47518386596) · [Native CI](https://github.com/SaridakisStamatisChristos/AetherOptimization/actions/runs/47518392089) · [Evidence ledger](evidence/gates.json) · [Qualification record](evidence/native-rc1.md)
+
+**Release scope:** v1.0.0rc1 is a release candidate, not an unrestricted stable-release claim. The actual MP4 encoding path was not exercised in these CI artifacts because FFmpeg/ffprobe were unavailable. Automatic restart persistence is for browser parameter sweeps, not every experiment type or native solver internal iteration state. The original source is MIT licensed; third-party binary redistribution requires separate review.
+
+## Roadmap
+
+| Wave | Campaigns | Scope |
+|---|---|---|
+| Initial workstation | A–B | Scientific kernel; linear and integer programming |
+| Initial workstation | C–D | Nonlinear optimization; controlled experiments |
+| Initial workstation | E–F | Visualization, local UI, provenance, verification and distribution |
+| Future expansion | G–L | Preserved master specification; not advertised as implemented |
+
+The [complete master implementation handoff](docs/Master-Implementation-Handoff.md) preserves all 60 subcampaigns. The [acceptance ledger](evidence/requirements.json) tracks individual evidence and limitations. Contributions should include numerical regressions, independent references and explicit scope for unsupported claims.
 
 ## License
 
-[MIT](LICENSE) for original source. Dependencies retain their upstream terms; see [third-party notices](THIRD_PARTY_NOTICES.md). Scientific use requires appropriate domain validation.
+AetherOptimization is released under the **MIT License**, allowing reuse, modification and redistribution of the original project with the required notices. Third-party components retain their own upstream terms. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+<div align="center">
+
+**Aether Ecosystem** · Scientific computing, open tools, local-first execution.
+
+</div>

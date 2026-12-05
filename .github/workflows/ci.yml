@@ -1,7 +1,7 @@
 name: Scoped scientific core
 on:
   push:
-    branches: ['implementation/**']
+    branches: [main, 'implementation/**']
   pull_request:
 permissions:
   contents: read
