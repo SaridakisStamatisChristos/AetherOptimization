@@ -73,6 +73,33 @@ def main():
                 page.locator("#history").select_option(index=0);page.click("#inspect")
                 restored=objective(page,10)
                 assert restored["model_hash"]==first["model_hash"]
+                page.locator("#plot").select_option("feasible-region")
+                page.click("#inspectplot")
+                expect(page.locator("#interactive")).to_be_visible(timeout=30000)
+                page.click("#zoomplus");page.click("#zoomreset")
+                page.screenshot(path=str(a.output/"interactive.png"),full_page=True)
+                with page.expect_download() as download:page.click("#exportpng")
+                download.value.save_as(a.output/"figure.png")
+                assert (a.output/"figure.png").read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))
+                with page.expect_download() as download:page.click("#archive")
+                download.value.save_as(a.output/"run.zip")
+                with page.expect_download() as download:page.click("#publication")
+                download.value.save_as(a.output/"publication.zip")
+                import zipfile
+                for name in ("run.zip","publication.zip"):
+                    with zipfile.ZipFile(a.output/name) as z:assert z.testzip() is None and z.namelist()
+                page.locator("#project").set_input_files(a.output/"run.zip")
+                expect(page.locator("#claim")).to_contain_text("historical; not recertified")
+                objective(page,10)
+                page.locator("#plot").select_option("convergence")
+                # Exercise every gallery model through the actual editor and validator.
+                ids=[o.get_attribute("value") for o in page.locator("#gallery option").all()]
+                for id in ids:
+                    page.locator("#gallery").select_option(id);page.click("#load")
+                    expect(page.locator("#model")).to_have_value(re.compile(r'"id"\s*:\s*"'+re.escape(id)+'"'),timeout=10000)
+                    page.click("#validate")
+                    expect(page.locator("#errors")).to_have_text("",timeout=10000)
+                (a.output/"gallery-loaded.json").write_text(json.dumps(ids),encoding="utf-8")
                 assert not external,external
                 assert not errors,errors
             except Exception:
