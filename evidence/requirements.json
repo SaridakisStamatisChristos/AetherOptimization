@@ -4,270 +4,450 @@
     "title": "Repository baseline and topology lock",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "pyproject.toml; docs; source topology; baseline evidence; tools/installed_smoke.py",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Installed wheel/native import and dependency boundary audit remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "pyproject.toml; tools/installed_smoke.py; docs/ADR-001.md",
+    "open_acceptance": "Requalify exact wheel on four ABI lanes.",
+    "evidence_scope": "Installed distribution, isolated working directory, optional UI separation",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "A2",
     "title": "Typed canonical problem and validation",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "model.py; canonical.py; generated schema tooling; interchange.py; CSR pointer regression",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Raw CSR interchange and exhaustive schema/permutation/limit parity remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "model.py; canonical.py; interchange.py; packaged schemas",
+    "open_acceptance": "Native schema equality and full lane replay.",
+    "evidence_scope": "CSR pointer, preallocation caps, strict finite values, 100 generated permutations",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "A3",
     "title": "Safe objective and derivative evaluation",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "expression.py; evaluation.py; tests/test_closure_scientific.py; derivative_audit",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Full declared domain and derivative fixture coverage remains to audit.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "expression.py; evaluation.py; analytic derivative audit",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Seeded derivative references, AST limits and domain failures",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "A4",
     "title": "Original-model feasibility and evidence primitives",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "verify.py; result.py; certificate checks; tests/test_closure_scientific.py; certificate falsification",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Complete tolerance and bound-order adversarial coverage remains to audit.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "verify.py; result.py; certificate checks; VerificationReport",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Independent original-model check, tolerance adversaries and immutable report",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "A5",
     "title": "Model store, project schemas and provenance",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "project.py; archive and recovery tests; raw-byte storage and revision listing",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Raw-byte provenance, immutable revision index and migration coverage remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "project.py; versioned archive and raw provenance",
+    "open_acceptance": "Isolated paths and archive browser round trip; future migration only when schema changes.",
+    "evidence_scope": "Hash consistency, failed-run retention, archive traversal, import revalidation",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "B1",
     "title": "LP adapter and original-row reconstruction",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; canonical.py; geometry.py; audit.exact_vertices; rational polygon oracle",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Independent vertex-enumeration cross-check and all mapping edge cases remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; canonical.py; geometry.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "F01–F04, sparse/dense parity, independent polygon oracle and missing marginals",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "B2",
     "title": "Dual, gap and sensitivity verification",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "certificates.py; sensitivity.py; unbounded adverse residual rejection; bound correction",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Full dual-sign/scale and degeneracy sensitivity falsification remains open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "certificates.py; sensitivity.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Dual sign/offset, absent marginals, changed active-set checks",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "B3",
     "title": "MILP and discrete-domain adapter",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; provider injection and integer oracle tests; existing integer reference and injected provider tests",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; All mixed-domain/limit/offset edge cases remain to audit.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; exhaustive integer oracle",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "F05/F06, mixed domains and contradictory provider statuses",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "B4",
     "title": "LP relaxation and bounded discrete reference laboratory",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "experiments.py; geometry.py; exact enumeration; relaxation evidence recomputation",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Parent derivation and full equality/unbounded geometry coverage remain to audit.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "experiments.py; geometry.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Relaxation provenance, discrete enumeration cap and clipped/equality geometry",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "B5",
     "title": "Linear model authoring and scenario tables",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "tables.py; parameter substitution; model forms; versioned CSV; transport fixture; preview",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Complete CSV UI preview, units and transport-sized fixture remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "tables.py; model forms; transport fixture",
+    "open_acceptance": "Native browser CSV round trip.",
+    "evidence_scope": "CSV round trip, preview, unit-bearing metadata, parameter independence",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "C1",
     "title": "Scalar and unconstrained methods",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; evaluation.py; independent seeded derivative oracles",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; All endpoint/domain-error and saddle cases remain to audit.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; evaluation.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Scalar endpoint, Rosenbrock, saddle/domain and evaluation budgets",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "C2",
     "title": "Box constraints and scaling",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; evaluation.py; gradient audit and scale diagnostics",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Full random diagonal-scale chain rule and fixed-coordinate verification remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; evaluation.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Projected stationarity, fixed-coordinate scale and chain-rule checks",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "C3",
     "title": "General nonlinear constraints",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; certificates.py; nonlinear witness tests; nonlinear equality oracle; counted constraint work",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Full nonlinear equality, reversed sign and injected infeasible provider coverage remains open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; certificates.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Nonlinear equality, F10 and injected infeasible provider output",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "C4",
     "title": "Small convex quadratic program",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "certificates.py; solver.py; rank-deficient diagonal PSD and near-negative curvature tests",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Rank-deficient and near-PSD evidence and perturbed multiplier cases remain to audit.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "certificates.py; solver.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "F11/F12, rank deficiency and near-negative curvature",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "C5",
     "title": "Method comparison and derivative audit",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; experiments.py; evaluation.py; method options allowlist and audit endpoint",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Complete method-specific options and independent derivative audit interface remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; experiments.py; evaluation.py",
+    "open_acceptance": "Exact integrated replay.",
+    "evidence_scope": "Analytic/finite-difference audit and injected errors, registry compatibility and options",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "D1",
     "title": "Budget, seed and trace infrastructure",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; jobs.py; experiments.py; constraint cap; retention; cumulative experiment accounting",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Complete separate constraint/iteration budget and scheduling invariance audit remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; jobs.py; experiments.py",
+    "open_acceptance": "Native worker timeout/cancellation replay.",
+    "evidence_scope": "Budget caps, deterministic seed allocation, trace retention and sequence gaps",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "D2",
     "title": "Multistart and differential evolution",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "solver.py; seeded exploration reference tests; per-start accounting; repeat-seed regression",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Per-start accounting, minimum population budget preflight and repeated pinned runs remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "solver.py; seeded exploration",
+    "open_acceptance": "Pinned native replay.",
+    "evidence_scope": "F13 budget, per-start evidence, minimum population and repeated seed regression",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "D3",
     "title": "Weighted scalarization and epsilon-constraint exploration",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "experiments.py; dominance tests; duplicate provenance groups",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Nonconvex unsupported-front and duplicate provenance acceptance remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "experiments.py; Pareto controls",
+    "open_acceptance": "Native linked chart and CLI parity.",
+    "evidence_scope": "F14, duplicate provenance, mixed senses, bounded budgets and nonconvex reference",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "D4",
     "title": "Parameter sweeps and controlled experiments",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "experiments.py; experiment budget tests; cumulative sweep resume",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Interrupted-resume total cumulative budget and all infeasible-grid cases remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "experiments.py; CLI resume",
+    "open_acceptance": "Hard-killed multi-child worker checkpoint persistence remains limited; CLI resume consumes saved completed experiment records.",
+    "evidence_scope": "F15, cumulative budget and interrupted-child resume regression",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "D5",
     "title": "Shared service, SDK and CLI parity",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "SDK package exports; cli.py; installed wheel workflow; shared CLI option controls and installed smoke",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Full CLI/SDK semantic parity across all required fixtures remains open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "SDK; cli.py; tools/installed_smoke.py",
+    "open_acceptance": "Installed smoke on four native lanes.",
+    "evidence_scope": "All initial gallery fixture CLI/SDK semantic status comparisons, exchange import, child rendering",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "E1",
     "title": "Local API, worker lifecycle and project control",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "web.py; jobs.py; worker/API tests; spawn lifecycle/cancellation; cursor pagination",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Native spawn, hard timeout/cancel and reconnect acceptance remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "web.py; jobs.py",
+    "open_acceptance": "Native Windows spawn and browser offline proof.",
+    "evidence_scope": "Real spawned timeout, cancellation, stale cancel, host/origin and resource guards",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "E2",
     "title": "Interactive model editor and evidence inspector",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "static forms; run inspector; browser smoke test; actual browser edit and archive round trip",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Browser edit/history test pending; complete blank-model and infeasible-relaxation workflow remains open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "static editor; status ribbon; inspector",
+    "open_acceptance": "Native browser replay and visual review.",
+    "evidence_scope": "Blank F01, edited capacity, history, infeasible and relaxation flows, CSV preview",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "E3",
     "title": "Objective landscapes and convergence plots",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "render.py; geometry.py; render tests; explicit slices and interactive plot data",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Higher-dimensional slices and interactive zoom/pan/tooltips remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "render.py; geometry.py; browser interaction",
+    "open_acceptance": "Native replay and visual review.",
+    "evidence_scope": "Semantic geometry, explicit slices, integer grids, true accepted iterates and candidate status",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "E4",
     "title": "Trade-off, sweep and animation timeline",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "experiments.py; render.py; timeline playback; linked experiment inspector; reduced motion",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Linked Pareto/sweep charts, reduced-motion/speed controls and actual full video qualification remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "experiments.py; render.py; timeline",
+    "open_acceptance": "Native F13 animation qualification; export via CLI, not a direct browser MP4 button.",
+    "evidence_scope": "Linked charts, reduced motion, actual first/last events and 180-frame export smoke",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "E5",
     "title": "Publication, gallery and complete UI workflow",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "16 packaged examples; publication.py; project.py; browser test; browser gallery/exports; graphical README",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Every gallery fixture browser workflow, full export UI and visual review remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "gallery; publication.py; project.py; browser_smoke.py",
+    "open_acceptance": "Native captures and visual inspection of new layout.",
+    "evidence_scope": "All fixtures through headless and browser, archive round trip and export",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "F1",
     "title": "Analytic, property and adversarial scientific verification",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "43-test observed scientific suite at ca912974; later regression additions; expanded independent and adversarial tests",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Full independent acceptance coverage and ill-conditioned fixture audit remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "scientific and adversarial tests",
+    "open_acceptance": "Review per-invariant acceptance on exact native candidate.",
+    "evidence_scope": "101 scoped tests at afa4b065; independent analytic/exhaustive references and generated cases",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "F2",
     "title": "Packaging and native operation",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "install.sh; install.ps1; wheelhouse tooling; native workflow; native locked notices; isolated installed-wheel smoke",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Native matrix, distributable locks and complete notices remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "installers; wheelhouse; locks; schemas; installed smoke",
+    "open_acceptance": "Native locked reinstall, schema equality, isolated commands and distribution build.",
+    "evidence_scope": "Four prior lanes passed; exact transitive wheel hashes and packaged schemas now committed",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "F3",
     "title": "Performance characterization and robustness",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "benchmarks/run.py; native benchmark workflow; prior measured benchmark artifacts; browser timings",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Actual benchmark artifact and UI latency/cancellation robustness measurements remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "benchmarks/run.py; browser timings",
+    "open_acceptance": "Re-measure exact candidate; inspect actual target budgets.",
+    "evidence_scope": "Prior measured five-repetition workloads; added dense, MIP baseline, RSS, cold import and PNG",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "F4",
     "title": "Security, provenance and documentation closure",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "README; install docs; threat model; SBOM generator; archive guards; MIT; dependency notices and graphical documentation",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; Owner license selection, dependency license disposition and complete SDK/example derivation docs remain open.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "MIT; notices; license audit; SDK docs; fixture derivations",
+    "open_acceptance": "Exact artifact audit; no blanket third-party binary redistribution permission.",
+    "evidence_scope": "Original source license, observed wheel metadata and notice copies; distribution boundary",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "F5",
     "title": "Release candidate qualification and handoff",
     "state": "PARTIAL",
     "scope": "initial",
-    "implementation": "native qualification workflow; requirement and gate ledgers; four-lane integrated qualification prepared",
-    "open_acceptance": "Reconcile exact candidate evidence against all acceptance clauses in master handoff; All 30 gates require evidence review; no release qualification or merge.",
-    "evidence_scope": "Closure implementation added. Exact integrated native qualification and per-requirement acceptance review remain necessary; do not infer VERIFIED from code existence or prior scoped success."
+    "implementation": "evidence ledgers; qualification workflow",
+    "open_acceptance": "Exact integrated native matrix, visual review and acceptance reconciliation; merge held.",
+    "evidence_scope": "Prior green candidate superseded by this implementation",
+    "scoped_reference": {
+      "revision": "afa4b0651784fc3441d80a79d49f00c9b493b231",
+      "workflow": 47502339411,
+      "result": "PASS",
+      "tests": 101
+    }
   },
   {
     "id": "G1",

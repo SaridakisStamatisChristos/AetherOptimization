@@ -25,6 +25,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Build native wheelhouse and hashes
         run: python tools/wheelhouse.py prepare wheelhouse
+      - name: Audit locked dependency inventory and original notices
+        run: python tools/license_audit.py wheelhouse qualification/license-inventory.json
       - name: Install only hashed local wheels (Ubuntu)
         if: runner.os == 'Linux'
         run: bash install.sh wheelhouse

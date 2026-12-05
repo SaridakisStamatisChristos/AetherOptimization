@@ -16,3 +16,5 @@ The native preparation script records every resolved wheel's SHA-256, license me
 Python, optional FFmpeg/ffprobe and qualification tools are external to the application wheel. No proprietary solver, font, or third-party artwork is included in the repository. Gallery examples are synthetic mathematical fixtures from the handoff.
 
 See [LICENSE](LICENSE), [installation](docs/install.md), and native Actions artifacts for exact version and notice records.
+
+The per-platform locked inventory is checked by `tools/license_audit.py` against the reviewed package families and exact retained license members. Its report binds version, wheel hash, project metadata, notice hashes, and bundled library/font inventory. Local installation obtains unmodified upstream wheels; the source release and application wheel do not bundle those third-party wheels. This technical inventory does not grant blanket permission for redistribution of a third-party binary bundle.

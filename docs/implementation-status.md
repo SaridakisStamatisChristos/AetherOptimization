@@ -1,36 +1,40 @@
 # A–F implementation checkpoint
 
-Status: PARTIAL; not v1.0 qualified. The original complete 60-subcampaign handoff is unchanged. The machine-readable requirement ledger maps every initial subcampaign to actual work and remaining acceptance checks. G–L remain specification-only. Scoped tests are not release certificates. Native workflow must execute against the exact integrated candidate; check Actions and the draft PR for live results. No release, tag, or merge is authorized by this checkpoint.
+Candidate remains PARTIAL until the new integrated native artifacts and individual acceptance gates are checked. The previous native candidate passed all four lanes; the expanded scoped scientific suite passed 101 tests at `afa4b065`. The original 60-subcampaign handoff remains unchanged; G–L remain specification-only.
 
-## Remaining closure
+## Current requirement evidence map
 
-- **A1:** Installed wheel/native import and dependency boundary audit remain open.
-- **A2:** Raw CSR interchange and exhaustive schema/permutation/limit parity remain open.
-- **A3:** Full declared domain and derivative fixture coverage remains to audit.
-- **A4:** Complete tolerance and bound-order adversarial coverage remains to audit.
-- **A5:** Raw-byte provenance, immutable revision index and migration coverage remain open.
-- **B1:** Independent vertex-enumeration cross-check and all mapping edge cases remain open.
-- **B2:** Full dual-sign/scale and degeneracy sensitivity falsification remains open.
-- **B3:** All mixed-domain/limit/offset edge cases remain to audit.
-- **B4:** Parent derivation and full equality/unbounded geometry coverage remain to audit.
-- **B5:** Complete CSV UI preview, units and transport-sized fixture remain open.
-- **C1:** All endpoint/domain-error and saddle cases remain to audit.
-- **C2:** Full random diagonal-scale chain rule and fixed-coordinate verification remain open.
-- **C3:** Full nonlinear equality, reversed sign and injected infeasible provider coverage remains open.
-- **C4:** Rank-deficient and near-PSD evidence and perturbed multiplier cases remain to audit.
-- **C5:** Complete method-specific options and independent derivative audit interface remain open.
-- **D1:** Complete separate constraint/iteration budget and scheduling invariance audit remain open.
-- **D2:** Per-start accounting, minimum population budget preflight and repeated pinned runs remain open.
-- **D3:** Nonconvex unsupported-front and duplicate provenance acceptance remain open.
-- **D4:** Interrupted-resume total cumulative budget and all infeasible-grid cases remain open.
-- **D5:** Full CLI/SDK semantic parity across all required fixtures remains open.
-- **E1:** Native spawn, hard timeout/cancel and reconnect acceptance remain open.
-- **E2:** Browser edit/history test pending; complete blank-model and infeasible-relaxation workflow remains open.
-- **E3:** Higher-dimensional slices and interactive zoom/pan/tooltips remain open.
-- **E4:** Linked Pareto/sweep charts, reduced-motion/speed controls and actual full video qualification remain open.
-- **E5:** Every gallery fixture browser workflow, full export UI and visual review remain open.
-- **F1:** Full independent acceptance coverage and ill-conditioned fixture audit remain open.
-- **F2:** Native matrix, distributable locks and complete notices remain open.
-- **F3:** Actual benchmark artifact and UI latency/cancellation robustness measurements remain open.
-- **F4:** Owner license selection, dependency license disposition and complete SDK/example derivation docs remain open.
-- **F5:** All 30 gates require evidence review; no release qualification or merge.
+| ID | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| A1 | Installed distribution, isolated working directory, optional UI separation | Requalify exact wheel on four ABI lanes. |
+| A2 | CSR pointer, preallocation caps, strict finite values, 100 generated permutations | Native schema equality and full lane replay. |
+| A3 | Seeded derivative references, AST limits and domain failures | Exact integrated replay. |
+| A4 | Independent original-model check, tolerance adversaries and immutable report | Exact integrated replay. |
+| A5 | Hash consistency, failed-run retention, archive traversal, import revalidation | Isolated paths and archive browser round trip; future migration only when schema changes. |
+| B1 | F01–F04, sparse/dense parity, independent polygon oracle and missing marginals | Exact integrated replay. |
+| B2 | Dual sign/offset, absent marginals, changed active-set checks | Exact integrated replay. |
+| B3 | F05/F06, mixed domains and contradictory provider statuses | Exact integrated replay. |
+| B4 | Relaxation provenance, discrete enumeration cap and clipped/equality geometry | Exact integrated replay. |
+| B5 | CSV round trip, preview, unit-bearing metadata, parameter independence | Native browser CSV round trip. |
+| C1 | Scalar endpoint, Rosenbrock, saddle/domain and evaluation budgets | Exact integrated replay. |
+| C2 | Projected stationarity, fixed-coordinate scale and chain-rule checks | Exact integrated replay. |
+| C3 | Nonlinear equality, F10 and injected infeasible provider output | Exact integrated replay. |
+| C4 | F11/F12, rank deficiency and near-negative curvature | Exact integrated replay. |
+| C5 | Analytic/finite-difference audit and injected errors, registry compatibility and options | Exact integrated replay. |
+| D1 | Budget caps, deterministic seed allocation, trace retention and sequence gaps | Native worker timeout/cancellation replay. |
+| D2 | F13 budget, per-start evidence, minimum population and repeated seed regression | Pinned native replay. |
+| D3 | F14, duplicate provenance, mixed senses, bounded budgets and nonconvex reference | Native linked chart and CLI parity. |
+| D4 | F15, cumulative budget and interrupted-child resume regression | Hard-killed multi-child worker checkpoint persistence remains limited; CLI resume consumes saved completed experiment records. |
+| D5 | All initial gallery fixture CLI/SDK semantic status comparisons, exchange import, child rendering | Installed smoke on four native lanes. |
+| E1 | Real spawned timeout, cancellation, stale cancel, host/origin and resource guards | Native Windows spawn and browser offline proof. |
+| E2 | Blank F01, edited capacity, history, infeasible and relaxation flows, CSV preview | Native browser replay and visual review. |
+| E3 | Semantic geometry, explicit slices, integer grids, true accepted iterates and candidate status | Native replay and visual review. |
+| E4 | Linked charts, reduced motion, actual first/last events and 180-frame export smoke | Native F13 animation qualification; export via CLI, not a direct browser MP4 button. |
+| E5 | All fixtures through headless and browser, archive round trip and export | Native captures and visual inspection of new layout. |
+| F1 | 101 scoped tests at afa4b065; independent analytic/exhaustive references and generated cases | Review per-invariant acceptance on exact native candidate. |
+| F2 | Four prior lanes passed; exact transitive wheel hashes and packaged schemas now committed | Native locked reinstall, schema equality, isolated commands and distribution build. |
+| F3 | Prior measured five-repetition workloads; added dense, MIP baseline, RSS, cold import and PNG | Re-measure exact candidate; inspect actual target budgets. |
+| F4 | Original source license, observed wheel metadata and notice copies; distribution boundary | Exact artifact audit; no blanket third-party binary redistribution permission. |
+| F5 | Prior green candidate superseded by this implementation | Exact integrated native matrix, visual review and acceptance reconciliation; merge held. |
+
+See the machine-readable [requirements](../evidence/requirements.json) and [gates](../evidence/gates.json). No inference of release certification from a scoped green check. No third-party binary redistribution clearance is asserted.

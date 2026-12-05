@@ -87,6 +87,8 @@ if r.candidate_state == "feasible":
 
 Raw CSR interchange is exposed through `import_csr` and `export_csr`. Project exports preserve canonical model identity, request, evidence and observed trace. Imported historical claims are not automatically recertified.
 
+See [SDK and CLI examples](docs/sdk-cli.md), [fixture derivations](docs/fixture-derivations.md), [native runtime locks](locks/) and [acceptance checkpoint](docs/implementation-status.md).
+
 ## Qualification and reproducibility
 
 ```sh
