@@ -15,7 +15,7 @@ from .canonical import split_rows,affine_matrix,numeric_bounds
 from .evaluation import Evaluator,gradient,row_value
 from .expression import DomainError
 from .verify import verify,gap
-from .certificates import lp_dual,qp_certificate
+from .certificates import lp_dual,qp_certificate,nonlinear_stationarity
 from .result import SolveResult
 
 METHODS=("highs-lp","highs-milp","scalar-bounded","bfgs","lbfgsb","slsqp","qp-small","multistart","differential-evolution")
@@ -254,6 +254,25 @@ def solve(problem,request=None,*,on_event=None):
                     out["claim"]="numerically_certified_global";out["bound"]=cert["dual"]
             except (ValueError,ArithmeticError,np.linalg.LinAlgError) as exc:
                 out["warnings"].append("QP certificate unavailable: "+str(exc))
+        if method=="slsqp" and out["termination"]=="completed":
+            try:
+                def diagnostic(x):
+                    budget();out["counts"]["objective"]+=1
+                    return s*ev.value(x)
+                def diag_jac(x):
+                    out["counts"]["jac"]+=1;budget()
+                    if o.kind=="linear":return s*np.asarray(o.coefficients)
+                    if o.kind=="quadratic":return s*(np.asarray(o.matrix)@x+np.asarray(o.coefficients))
+                    return gradient(p,x,diagnostic)
+                def row_eval(i,x):
+                    budget();out["counts"]["constraint"]+=1
+                    return ev.nonlinear(i,x)
+                cert=nonlinear_stationarity(p,best,req.tolerances,diag_jac,lambda i,x:gradient(p,x,lambda z:row_eval(i,z)),row_eval)
+                out["certificate"]=cert
+                if cert["verified"]:out["claim"]="local_stationary"
+                if not cert["licq_numerical"]:out["warnings"].append("Numerical active-gradient rank deficiency; constraint qualification uncertain.")
+            except (BudgetExceeded,DomainError,ValueError,ArithmeticError,np.linalg.LinAlgError) as exc:
+                out["warnings"].append("Nonlinear stationarity unavailable: "+str(exc))
         if method in ("bfgs","lbfgsb") and out["termination"]=="completed":
             try:
                 # Final diagnostic is separate, never changes the chosen incumbent.

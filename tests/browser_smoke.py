@@ -38,6 +38,14 @@ def main():
             page.screenshot(path=str(a.output/"production-narrow.png"),full_page=True)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1")
             assert not external,external
+            page.locator("#rows .editcard").first.get_by_label("upper",exact=True).fill("3")
+            page.locator("#rows .editcard").first.get_by_label("upper",exact=True).press("Tab")
+            page.wait_for_function("document.getElementById(\'status\').textContent.includes(\'historical\')")
+            page.click("#solve")
+            page.wait_for_function("document.getElementById(\'history\').options.length===2",timeout=35000)
+            page.wait_for_function("JSON.parse(document.getElementById(\'result\').textContent).candidate.objective_values[0]===8",timeout=35000)
+            page.locator("#history").select_option(index=0);page.click("#inspect")
+            page.wait_for_function("JSON.parse(document.getElementById(\'result\').textContent).candidate.objective_values[0]===10")
             browser.close()
     finally:
         p.terminate()

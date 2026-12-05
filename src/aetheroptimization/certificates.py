@@ -65,3 +65,40 @@ def qp_certificate(model,x,t):
     g=gap(sign*primal,sign*dual,o.sense,t.gap)
     out.update(dual=sign*dual if math.isfinite(dual) else None,gap=g,verified=bool(g is not None and g["relative"]<=t.gap and station<=t.stationarity and comp<=t.stationarity))
     return out
+
+def nonlinear_stationarity(model,x,t,objective_gradient,row_gradient,row_value):
+    """Recover a local first-order witness. Never certify global or local minimality."""
+    from scipy.optimize import lsq_linear
+    A,b,E,e,um,em=split_rows(model);n=len(x)
+    lo,hi=numeric_bounds(model)
+    G=[];h=[];labels=[];H=list(E.toarray());equal=list(em)
+    for row,rhs,key in zip(A.toarray(),b,um):
+        G.append(row);h.append(float(row@x-rhs));labels.append(list(key))
+    for j in range(n):
+        eye=np.zeros(n);eye[j]=1
+        if np.isfinite(lo[j]) and lo[j]==hi[j]:
+            H.append(eye);equal.append("fixed:"+model.variables[j].id);continue
+        if np.isfinite(lo[j]):G.append(-eye);h.append(float(lo[j]-x[j]));labels.append(["bound:"+model.variables[j].id,"lower"])
+        if np.isfinite(hi[j]):G.append(eye);h.append(float(x[j]-hi[j]));labels.append(["bound:"+model.variables[j].id,"upper"])
+    for i,r in enumerate(model.nonlinear_rows):
+        value=row_value(i,x);g=np.asarray(row_gradient(i,x),dtype=float)
+        if r.lower is not None and r.lower==r.upper:
+            H.append(g);equal.append(r.id);continue
+        if r.lower is not None:G.append(-g);h.append(float(r.lower-value));labels.append([r.id,"lower"])
+        if r.upper is not None:G.append(g);h.append(float(value-r.upper));labels.append([r.id,"upper"])
+    G=np.asarray(G).reshape(-1,n);H=np.asarray(H).reshape(-1,n);h=np.asarray(h)
+    active=np.abs(h)<=t.stationarity
+    M=np.concatenate([G[active].T,H.T],axis=1);k=int(active.sum())
+    grad=np.asarray(objective_gradient(x),dtype=float)
+    if not all(np.all(np.isfinite(v)) for v in (M,grad,h)):raise ValueError("nonfinite local derivative")
+    if M.shape[1]:
+        res=lsq_linear(M,-grad,bounds=(np.r_[np.zeros(k),np.full(len(H),-np.inf)],np.full(M.shape[1],np.inf)))
+        if not res.success:raise ValueError("multiplier recovery failed")
+        w=res.x
+    else:w=np.empty(0)
+    lam=np.zeros(len(G));lam[active]=w[:k];nu=w[k:]
+    station=float(np.max(np.abs(grad+G.T@lam+H.T@nu),initial=0))
+    comp=float(np.max(np.abs(lam*h),initial=0))
+    rank=int(np.linalg.matrix_rank(M)) if M.shape[1] else 0
+    licq=rank==M.shape[1]
+    return dict(kind="nonlinear_kkt",source="active-set recovery using independent original-coordinate derivatives",verified=bool(licq and np.all(lam>=0) and station<=t.stationarity and comp<=t.stationarity),stationarity=station,complementarity=comp,active_gradient_rank=rank,active_gradient_count=M.shape[1],licq_numerical=licq,inequalities=[dict(row=z[0],side=z[1],multiplier=float(v)) for z,v in zip(labels,lam)],equalities=[dict(row=z,multiplier=float(v)) for z,v in zip(equal,nu)],limitations="Numerical first-order stationarity only, not a local minimum or global proof. Rank deficiency prevents a verified claim; other constraint qualifications are not established.")

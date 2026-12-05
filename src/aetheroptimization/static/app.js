@@ -45,7 +45,7 @@ async function start(kind){
   const values=$("values").value.split(",").map(Number);
   const options=kind==="pareto"?{epsilons:values}:kind==="sweep"?{parameter:$("parameter").value,values}:{};
   const created=await api("/jobs",{model,request,kind,options});
-  job=created.id;current=job;edited=false;
+  job=created.id;current=job;edited=false;clearInterval(timer);timer=null;$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;$("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("result").textContent=$("experiment").textContent=$("event").textContent="";$("download").disabled=true;run=null;
   $("cancel").disabled=false;message("Running");await poll()
 }
 async function poll(){
