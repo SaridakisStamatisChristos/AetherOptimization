@@ -46,7 +46,12 @@ def plot_data(p,r,kind="convergence",samples=81):
         return dict(kind=kind,dimension=1,x=xs.tolist(),z=[a for a,_ in points],feasible=[b for _,b in points],axis=[p.variables[0].id],clipped=clipped,render_evaluations=samples,candidate=r["candidate"],events=r["trace"])
     y0,y1,clipped_y=_extent(p,r,1);ys=np.linspace(y0,y1,samples)
     grid=[[sample([x,y]) for x in xs] for y in ys]
-    return dict(kind=kind,dimension=2,x=xs.tolist(),y=ys.tolist(),z=[[a for a,_ in row] for row in grid],feasible=[[b for _,b in row] for row in grid],axis=[v.id for v in p.variables],clipped=clipped or clipped_y,render_evaluations=samples*samples,candidate=r["candidate"],events=r["trace"])
+    return dict(kind=kind,dimension=2,geometry=_geometry(p,[x0,x1,y0,y1]),x=xs.tolist(),y=ys.tolist(),z=[[a for a,_ in row] for row in grid],feasible=[[b for _,b in row] for row in grid],axis=[v.id for v in p.variables],clipped=clipped or clipped_y,render_evaluations=samples*samples,candidate=r["candidate"],events=r["trace"])
+
+def _geometry(p,box):
+    if p.nonlinear_rows or any(v.kind!="continuous" for v in p.variables):return None
+    from .geometry import clip_polygon
+    return clip_polygon(p,box)
 
 def _figure(data,p,r):
     from matplotlib.figure import Figure
@@ -83,8 +88,16 @@ def _figure(data,p,r):
                     ax.clabel(cs,fontsize=8)
                 else:
                     # Explicit sampled set, not a polygon or a certificate.
-                    f=np.asarray(data["feasible"],dtype=bool)
-                    ax.contourf(data["x"],data["y"],f.astype(float),levels=[.5,1.5],alpha=.3)
+                    geometry=data.get("geometry")
+                    if geometry is not None:
+                        pts=np.asarray(geometry["vertices"])
+                        if len(pts):
+                            if geometry["kind"]=="polygon":ax.fill(*pts.T,alpha=.3,label="clipped affine feasible set")
+                            elif len(pts)==1:ax.scatter(*pts[0],label="feasible point")
+                            else:ax.plot(*pts.T,label="feasible line")
+                    else:
+                        f=np.asarray(data["feasible"],dtype=bool)
+                        ax.contourf(data["x"],data["y"],f.astype(float),levels=[.5,1.5],alpha=.3)
             for tag,marker in (("evaluation","."),("accepted_iterate","x")):
                 pts=[e["x"] for e in data["events"] if e["kind"]==tag and e.get("x") is not None]
                 if pts:ax.plot(*np.asarray(pts).T,marker=marker,linestyle="-" if tag=="accepted_iterate" else "none",alpha=.6,label=tag)

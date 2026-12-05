@@ -61,6 +61,7 @@ def _finite(value):
 
 def _status(result,linear=False):
     if linear:
+        if "infeasible or unbounded" in str(result.message).lower() or "unbounded or infeasible" in str(result.message).lower(): return "infeasible_or_unbounded"
         return {0:"completed",1:"time_limit" if "time" in str(result.message).lower() else "iteration_limit",2:"infeasible_reported",3:"unbounded_reported",4:"numerical_error"}.get(result.status,"backend_error")
     if result.success: return "completed"
     msg=str(result.message).lower()
@@ -76,8 +77,9 @@ def solve(problem,request=None):
     start=time.monotonic(); method=auto(p) if req.method_id=="auto" else req.method_id
     seed=req.seed if req.seed is not None else (secrets.randbits(64) if method in ("multistart","differential-evolution") else None)
     if seed!=req.seed: req=req.model_copy(update={"seed":seed})
-    out=dict(schema_version="1.0",run_id=uuid.uuid4().hex,model_hash=p.model_hash,request_hash=hashlib.sha256(canonical_bytes(req.model_dump(mode="json"))).hexdigest(),method=method,request=req.model_dump(mode="json"),provider="scipy",provider_version=scipy.__version__,termination="unsupported",raw_status=None,raw_message="",candidate=None,candidate_state="absent",claim="none",certificate=None,bound=None,gap=None,provider_gap=None,feasibility=verify(p,None),counts=dict(objective=None,constraint=None,jac=None,hess=None,iterations=None,nodes=None),seed=seed,trace=[],warnings=[],environment=dict(python=platform.python_version(),numpy=np.__version__,platform=platform.platform()))
+    out=dict(schema_version="1.0",run_id=uuid.uuid4().hex,model_hash=p.model_hash,request_hash=hashlib.sha256(canonical_bytes(req.model_dump(mode="json"))).hexdigest(),method=method,request=req.model_dump(mode="json"),provider="scipy",provider_version=scipy.__version__,termination="unsupported",raw_status=None,raw_message="",candidate=None,candidate_state="absent",claim="none",certificate=None,bound=None,gap=None,provider_gap=None,feasibility=verify(p,None),counts=dict(objective=None,constraint=None,jac=None,hess=None,iterations=None,nodes=None,verification_objective=0,verification_constraint=0),seed=seed,trace=[],warnings=[],environment=dict(python=platform.python_version(),numpy=np.__version__,platform=platform.platform()))
     def finish():
+        out["count_policy"]="objective counts adapter-owned solver and diagnostic evaluations; final original-model verification is separately counted; native provider evaluation counts are unavailable."
         out["runtime_seconds"]=time.monotonic()-start
         return out
     reason=compatible(p,method)
@@ -98,9 +100,13 @@ def solve(problem,request=None):
     def budget():
         if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
         if out["counts"]["objective"] is not None and out["counts"]["objective"]>=req.max_evaluations: raise BudgetExceeded("evaluation_limit")
+    def checked_candidate(x):
+        out["counts"]["verification_objective"]+=len(p.objectives)
+        out["counts"]["verification_constraint"]+=len(p.linear_rows)+len(p.nonlinear_rows)
+        return verify(p,x,req.tolerances)
     def record(x,report=None):
         nonlocal best,bestval,best_report
-        report=verify(p,x,req.tolerances) if report is None else report
+        report=checked_candidate(x) if report is None else report
         if report["state"]=="feasible":
             value=s*report["objective_values"][0]
             if value<bestval:
@@ -108,13 +114,14 @@ def solve(problem,request=None):
                 event("incumbent",best,s*value)
     def objective(x):
         budget(); out["counts"]["objective"]+=1
-        try:
-            val=ev.value(x)
-        except DomainError:
-            event("invalid_evaluation",x); raise
+        # One original objective evaluation for each counted solver call.
+        report=verify(p,x,req.tolerances)
+        out["counts"]["verification_constraint"]+=len(p.linear_rows)+len(p.nonlinear_rows)
+        if report["objective_values"] is None:
+            event("invalid_evaluation",x); raise DomainError(report.get("error","invalid trial"))
+        val=report["objective_values"][0]
         event("evaluation",x,val)
-        # Feasibility check at every observed evaluation, not only provider success.
-        record(x)
+        record(x,report)
         return s*val
     def jac(x):
         out["counts"]["jac"]+=1
@@ -206,7 +213,7 @@ def solve(problem,request=None):
     except Exception as exc:
         out["termination"]="backend_error";out["raw_message"]=type(exc).__name__+": "+str(exc)
     if rawx is not None:
-        report=verify(p,rawx,req.tolerances)
+        report=checked_candidate(rawx)
         if report["state"]=="feasible": record(rawx,report)
         elif best is None:
             out["feasibility"]=report
@@ -235,7 +242,14 @@ def solve(problem,request=None):
                 out["warnings"].append("QP certificate unavailable: "+str(exc))
         if method in ("bfgs","lbfgsb") and out["termination"]=="completed":
             try:
-                g=jac(best)*scale
+                # Final diagnostic is separate, never changes the chosen incumbent.
+                def diagnostic(x):
+                    budget();out["counts"]["objective"]+=1
+                    return s*ev.value(x)
+                out["counts"]["jac"]+=1
+                if o.kind=="linear":g=s*np.asarray(o.coefficients)*scale
+                elif o.kind=="quadratic":g=s*(np.asarray(o.matrix)@best+np.asarray(o.coefficients))*scale
+                else:g=gradient(p,best,diagnostic)*scale
                 z=best/scale
                 residual=float(np.max(np.abs(z-np.clip(z-g,lo/scale,hi/scale))))
                 out["certificate"]=dict(kind="projected_stationarity",verified=residual<=req.tolerances.stationarity,residual=residual,limitations="Necessary stationarity only, not a local minimum proof.")
@@ -244,5 +258,8 @@ def solve(problem,request=None):
                 out["warnings"].append("Stationarity unavailable within budget")
         if out["bound"] is not None:
             out["gap"]=gap(best_report["objective_values"][0],out["bound"],o.sense,req.tolerances.gap)
+    if seq>len(trace):out["warnings"].append("Trace truncated: original sequence IDs retained; intermediate events omitted.")
+    if best is not None and not any(e["kind"]=="incumbent" and e["x"]==best.tolist() for e in trace):
+        out["warnings"].append("Best observed candidate is retained in result even if incumbent event was truncated.")
     event("status")
     return finish()

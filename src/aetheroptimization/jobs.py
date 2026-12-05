@@ -14,15 +14,17 @@ from .verify import verify
 def _worker(model,request,kind,options,path):
     # Spawned worker only; do not mutate SDK caller environment.
     for name in ("OMP_NUM_THREADS","OPENBLAS_NUM_THREADS","MKL_NUM_THREADS"):os.environ[name]="1"
+    from threadpoolctl import threadpool_limits
     from .solver import solve
     from .experiments import pareto,sweep,compare
     try:
         p=ProblemSpec.model_validate(model);req=SolveRequest.model_validate(request)
-        if kind=="solve":r=solve(p,req)
-        elif kind=="pareto":r=pareto(p,request=req,**options)
-        elif kind=="sweep":r=sweep(p,request=req,**options)
-        elif kind=="compare":r=compare(p,request=req,**options)
-        else:raise ValueError("unknown job kind")
+        with threadpool_limits(limits=1):
+            if kind=="solve":r=solve(p,req)
+            elif kind=="pareto":r=pareto(p,request=req,**options)
+            elif kind=="sweep":r=sweep(p,request=req,**options)
+            elif kind=="compare":r=compare(p,request=req,**options)
+            else:raise ValueError("unknown job kind")
         json_write(path,{"result":r})
     except Exception as exc:
         json_write(path,{"error":type(exc).__name__+": "+str(exc)})

@@ -30,6 +30,8 @@ class Variable(Frozen):
             raise ValueError("empty variable domain")
         if self.kind != "continuous" and lo is not None and hi is not None and math.ceil(lo) > math.floor(hi):
             raise ValueError("empty integer domain")
+        if self.initial is not None and self.kind != "continuous" and self.initial != round(self.initial):
+            raise ValueError("noninteger initial value")
         if self.initial is not None and ((lo is not None and self.initial < lo) or (hi is not None and self.initial > hi)):
             raise ValueError("initial outside bounds")
         return self
@@ -51,7 +53,7 @@ class Objective(Frozen):
     unit: str = ""
 
 class SparseRow(Frozen):
-    indices: tuple[int, ...]
+    indices: tuple[Annotated[int, Field(strict=True)], ...]
     data: tuple[Finite, ...]
 
     @model_validator(mode="after")
@@ -118,7 +120,7 @@ def canonical_bytes(value):
 class ProblemSpec(Frozen):
     schema_version: Literal["1.0"]
     id: Id
-    revision: int = Field(ge=1)
+    revision: int = Field(ge=1, strict=True)
     title: str
     parameters: dict[Id, Finite] = Field(default_factory=dict)
     variables: tuple[Variable, ...] = Field(min_length=1, max_length=100000)
@@ -192,11 +194,11 @@ class ProblemSpec(Frozen):
         return self.model_validate_json(self.model_dump_json())
 
 class Tolerances(Frozen):
-    abs_factor: Positive = 1e-8
-    relative: Positive = 1e-7
+    abs_factor: Positive = Field(default=1e-8, le=1e-3)
+    relative: Positive = Field(default=1e-7, le=1e-3)
     integrality: Positive = Field(default=1e-6, lt=0.5)
-    stationarity: Positive = 1e-6
-    gap: Positive = 1e-7
+    stationarity: Positive = Field(default=1e-6, le=1e-2)
+    gap: Positive = Field(default=1e-7, le=1e-3)
 
 class SolveRequest(Frozen):
     method_id: str = "auto"
