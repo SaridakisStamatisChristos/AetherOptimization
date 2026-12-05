@@ -91,24 +91,24 @@ def solve(problem,request=None,*,on_event=None):
     o=p.objectives[0]; s=1 if o.sense=="min" else -1
     lo,hi=numeric_bounds(p); n=len(lo)
     ev=Evaluator(p); best=None; bestval=np.inf; best_report=None; seq=0
-    trace=out["trace"];best_event=None;last_value=None;last_x=None;trace_bytes=0
+    trace=out["trace"];best_event=None;last_value=None;last_x=None;trace_bytes=0;last_event=None;local_eval_ceiling=req.max_evaluations
     def event(kind,x=None,value=None):
-        nonlocal seq,best_event,trace_bytes
+        nonlocal seq,best_event,trace_bytes,last_event
         seq+=1
         coords=None if x is None else np.asarray(x,dtype=float)
         v=dict(seq=seq,elapsed=time.monotonic()-start,kind=kind,x=None if coords is None or not np.all(np.isfinite(coords)) else coords.tolist(),objective=_finite(value),provenance="adapter")
+        last_event=v
         if kind=="incumbent":best_event=v
         size=len(canonical_bytes(v))
         if len(trace)<req.max_trace_rows and trace_bytes+size<=8*1024**2:
             trace.append(v);trace_bytes+=size
-        elif trace:
-            trace[-1]=v
+        # Keep the first recorded events; mandatory best/last are reconciled at finish.
         if on_event is not None:
             import copy
             on_event(copy.deepcopy(v))
     def budget():
         if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
-        if out["counts"]["objective"] is not None and out["counts"]["objective"]>=req.max_evaluations: raise BudgetExceeded("evaluation_limit")
+        if out["counts"]["objective"] is not None and out["counts"]["objective"]>=local_eval_ceiling: raise BudgetExceeded("evaluation_limit")
     def checked_candidate(x):
         out["counts"]["verification_objective"]+=len(p.objectives)
         out["counts"]["verification_constraint"]+=len(p.linear_rows)+len(p.nonlinear_rows)
@@ -170,6 +170,10 @@ def solve(problem,request=None,*,on_event=None):
                 else:
                     out["termination"]="completed"
             elif method=="differential-evolution":
+                minimum_population=max(5,10*max(1,int(np.count_nonzero(lo!=hi))))
+                if req.max_evaluations<minimum_population:
+                    out["warnings"].append(f"Minimum initial population requires {minimum_population} objective evaluations.")
+                    raise BudgetExceeded("evaluation_limit")
                 result=optimize.differential_evolution(objective,list(zip(lo,hi)),seed=np.random.Generator(np.random.PCG64(seed)),popsize=10,maxiter=req.max_iterations,polish=False,workers=1,updating="immediate",tol=1e-8)
             else:
                 def run(x,alg,maxiter):
@@ -196,17 +200,26 @@ def solve(problem,request=None,*,on_event=None):
                     r.x=r.x*scale
                     return r
                 if method=="multistart":
-                    seeds=[int.from_bytes(hashlib.sha256(canonical_bytes([seed,"start",i])).digest()[:8],"big") for i in range(8)]
+                    count=min(8,req.max_iterations,req.max_evaluations)
+                    seeds=[int.from_bytes(hashlib.sha256(canonical_bytes([seed,"start",i])).digest()[:8],"big") for i in range(count)]
                     starts=[x0]+[np.random.Generator(np.random.PCG64(z)).uniform(lo,hi) for z in seeds[1:]]
                     out["attempts"]=[]
                     for i,x in enumerate(starts):
+                        begin=out["counts"]["objective"]
+                        local_eval_ceiling=min(req.max_evaluations,begin+req.max_evaluations//len(starts))
+                        allotted_iterations=req.max_iterations//len(starts)
+                        attempt=dict(id=i,seed=seeds[i],start=x.tolist(),evaluation_budget=local_eval_ceiling-begin,iteration_budget=allotted_iterations)
                         try:
-                            result=run(x,"L-BFGS-B",max(1,req.max_iterations//len(starts)))
-                            out["attempts"].append(dict(id=i,seed=seeds[i],start=x.tolist(),status=int(result.status),message=str(result.message)))
+                            result=run(x,"L-BFGS-B",allotted_iterations)
+                            attempt.update(status=int(result.status),message=str(result.message),iterations=int(result.nit))
                         except (DomainError,BudgetExceeded) as exc:
-                            out["attempts"].append(dict(id=i,seed=seeds[i],start=x.tolist(),status=str(exc)))
-                            if isinstance(exc,BudgetExceeded):raise
-                    if result is None:out["termination"]="numerical_error"
+                            attempt.update(status=str(exc),iterations=None)
+                            if isinstance(exc,BudgetExceeded) and str(exc)=="time_limit":raise
+                        finally:
+                            attempt["objective_calls"]=out["counts"]["objective"]-begin
+                            out["attempts"].append(attempt)
+                    local_eval_ceiling=req.max_evaluations
+                    if result is None:out["termination"]="evaluation_limit" if any(a["status"]=="evaluation_limit" for a in out["attempts"]) else "numerical_error"
                 else:
                     result=run(x0,{"bfgs":"BFGS","lbfgsb":"L-BFGS-B","slsqp":"SLSQP","qp-small":"SLSQP"}[method],req.max_iterations)
         if result is not None:
@@ -294,7 +307,12 @@ def solve(problem,request=None,*,on_event=None):
     event("status")
     if seq>len(trace):
         out["warnings"].append("Trace truncated: first, best incumbent and terminal event retained with original sequence IDs.")
-        mandatory={e["seq"]:e for e in [trace[0],trace[-1],best_event] if e is not None}
-        optional=[e for e in trace if e["seq"] not in mandatory]
-        out["trace"]=sorted(list(mandatory.values())+optional[:max(0,req.max_trace_rows-len(mandatory))],key=lambda e:e["seq"])
+        mandatory={e["seq"]:e for e in [trace[0] if trace else None,last_event,best_event] if e is not None}
+        selected=list(mandatory.values());used=sum(len(canonical_bytes(e)) for e in selected)
+        for e in trace:
+            if e["seq"] in mandatory:continue
+            size=len(canonical_bytes(e))
+            if len(selected)>=req.max_trace_rows or used+size>8*1024**2:break
+            selected.append(e);used+=size
+        out["trace"]=sorted(selected,key=lambda e:e["seq"])
     return finish()

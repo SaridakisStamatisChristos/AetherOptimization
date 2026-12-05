@@ -109,6 +109,20 @@ def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,r
     if resume is not None:
         if resume.get("experiment_hash")!=experiment_hash:raise ValueError("resume experiment identity mismatch")
         prior={x["index"]:x for x in resume.get("runs",[])}
+    prior_seconds=0.;charged=0
+    if resume is not None:
+        prior_seconds=float(resume["budget"]["actual_seconds"])
+        if not math.isfinite(prior_seconds) or prior_seconds<0:raise ValueError("invalid cumulative time")
+        for item in prior.values():
+            for attempt in [*item.get("previous_attempts",[]),item]:
+                old=attempt.get("result")
+                if old is not None:
+                    ResultContract.model_validate(old)
+                    expected=hashlib.sha256(canonical_bytes({"model":attempt["model"],"result":old})).hexdigest()
+                    if expected!=attempt.get("manifest_sha256"):raise ValueError("resume attempt hash mismatch")
+                    count=old["counts"].get("objective")
+                    charged+=old["request"]["max_evaluations"] if count is None else count
+        if charged>total:raise ValueError("resume exceeds experiment budget")
     start=time.monotonic();runs=[]
     for i,coords in enumerate(product(*values)):
         coordinates=dict(zip(names,coords));q=p
@@ -123,11 +137,15 @@ def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,r
                 v=verify(q,old["candidate"]["x"],SolveRequest.model_validate(old["request"]).tolerances)
                 if v["state"]!="feasible" or v["objective_values"]!=old["candidate"]["objective_values"]:raise ValueError("resume candidate invalid")
                 runs.append(dict(previous,reused=True));continue
-        remaining=seconds-(time.monotonic()-start)
-        if remaining<=0:
-            runs.append({"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":None,"state":"not_started_budget"});continue
-        child=req.model_copy(update={"seed":child_seed(seed,["sweep",i,coordinates]),"max_evaluations":allocated,"time_seconds":min(req.time_seconds,remaining)})
+        remaining=seconds-prior_seconds-(time.monotonic()-start)
+        child_budget=min(allocated,total-charged)
+        if remaining<=0 or child_budget<=0:
+            record={"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":None,"state":"not_started_budget"}
+            if previous is not None:record["previous_attempts"]=[*previous.get("previous_attempts",[]),{k:v for k,v in previous.items() if k!="previous_attempts"}]
+            runs.append(record);continue
+        child=req.model_copy(update={"seed":child_seed(seed,["sweep",i,coordinates]),"max_evaluations":child_budget,"time_seconds":min(req.time_seconds,remaining)})
         r=solve(q,child)
+        count=r["counts"].get("objective");charged+=child_budget if count is None else count
         record={"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":r,"state":"executed","reused":False}
         record["manifest_sha256"]=hashlib.sha256(canonical_bytes({"model":record["model"],"result":r})).hexdigest()
         if previous is not None:record["previous_attempts"]=[*previous.get("previous_attempts",[]),{k:v for k,v in previous.items() if k!="previous_attempts"}]
@@ -136,7 +154,7 @@ def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,r
     for x in runs:
         k=x["result"]["termination"] if x.get("result") is not None else x["state"]
         status[k]=status.get(k,0)+1
-    return {"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":runs,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in runs),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
+    return {"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":runs,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in runs),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":prior_seconds+time.monotonic()-start,"charged_evaluations":charged,"native_evaluation_counts":"unavailable; allocated budget charged, not zero"}}
 
 def nondominated(points,senses):
     if not senses or any(s not in ("min","max") for s in senses):raise ValueError("invalid objective sense")
