@@ -11,7 +11,7 @@ import numpy as np
 from .evaluation import Evaluator
 from .verify import verify
 from .project import json_write,write_atomic
-from .model import canonical_bytes
+from .model import canonical_bytes,SolveRequest
 from .expression import DomainError
 
 def frame_map(n,frames):
@@ -38,6 +38,7 @@ def plot_data(p,r,kind="convergence",samples=81,*,axes=None,fixed=None):
     if kind=="solution":
         return dict(kind=kind,variables=[v.model_dump(mode="json") for v in p.variables],candidate=r["candidate"],state=r["candidate_state"])
     if kind not in ("landscape","feasible-region"):raise ValueError("unknown plot")
+    tolerance=SolveRequest.model_validate(r["request"]).tolerances
     n=len(p.variables);ids=[v.id for v in p.variables]
     if axes is None:
         if n>2:raise ValueError("explicit slice axes and fixed coordinates required")
@@ -53,24 +54,34 @@ def plot_data(p,r,kind="convergence",samples=81,*,axes=None,fixed=None):
         if (lo is not None and value<lo) or (hi is not None and value>hi) or (v.kind!="continuous" and value!=round(value)):raise ValueError("fixed coordinate outside domain")
         anchor[j]=value
     def on_slice(x):return x is not None and all(x[ids.index(k)]==v for k,v in fixed.items())
-    candidate=r["candidate"]
+    candidate=r["candidate"] if r["candidate_state"]=="feasible" else None
     if candidate is not None:
         candidate=dict(candidate,x=[candidate["x"][j] for j in indices]) if on_slice(candidate["x"]) else None
     events=[dict(e,x=[e["x"][j] for j in indices]) for e in r["trace"] if on_slice(e.get("x"))]
     common=dict(kind=kind,axis=list(axes),axis_labels=[p.variables[j].id+(" ("+p.variables[j].unit+")" if p.variables[j].unit else "") for j in indices],objective_unit=p.objectives[0].unit,fixed_coordinates=fixed,trace_scope="Only actual points lying on the declared slice",candidate=candidate,events=events)
-    x0,x1,clipped=_extent(p,r,indices[0]);xs=np.linspace(x0,x1,samples)
+    def coordinates(j):
+        a,b,clipped=_extent(p,r,j)
+        if p.variables[j].kind!="continuous":
+            lo,hi=math.ceil(a),math.floor(b)
+            if lo>hi:raise ValueError("no integer in display interval")
+            # Enumerate a bounded discrete set; never paint interpolated fractions as integers.
+            if hi-lo+1<=samples:arr=np.arange(lo,hi+1,dtype=float)
+            else:arr=np.unique(np.rint(np.linspace(lo,hi,samples)));clipped=True
+        else:arr=np.linspace(a,b,samples)
+        return arr,clipped
+    xs,clipped=coordinates(indices[0])
     def sample(coords):
         x=anchor.copy()
         for i,v in zip(indices,coords):x[i]=v
-        report=verify(p,x)
+        report=verify(p,x,tolerance)
         values=report["objective_values"]
         return (values[0] if values is not None else None),report["state"]=="feasible"
     if len(indices)==1:
         points=[sample([x]) for x in xs]
-        return dict(common,dimension=1,x=xs.tolist(),z=[a for a,_ in points],feasible=[b for _,b in points],clipped=clipped,render_evaluations=samples)
-    y0,y1,clipped_y=_extent(p,r,indices[1]);ys=np.linspace(y0,y1,samples)
+        return dict(common,dimension=1,x=xs.tolist(),z=[a for a,_ in points],feasible=[b for _,b in points],clipped=clipped,render_evaluations=len(xs))
+    ys,clipped_y=coordinates(indices[1]);x0,x1=float(xs[0]),float(xs[-1]);y0,y1=float(ys[0]),float(ys[-1])
     grid=[[sample([x,y]) for x in xs] for y in ys]
-    return dict(common,dimension=2,geometry=_geometry(p,[x0,x1,y0,y1]) if indices==[0,1] and n==2 else None,x=xs.tolist(),y=ys.tolist(),z=[[a for a,_ in row] for row in grid],feasible=[[b for _,b in row] for row in grid],clipped=clipped or clipped_y,render_evaluations=samples*samples)
+    return dict(common,dimension=2,geometry=_geometry(p,[x0,x1,y0,y1]) if indices==[0,1] and n==2 else None,x=xs.tolist(),y=ys.tolist(),z=[[a for a,_ in row] for row in grid],feasible=[[b for _,b in row] for row in grid],clipped=clipped or clipped_y,render_evaluations=len(xs)*len(ys),discrete_axes=[p.variables[j].kind!="continuous" for j in indices])
 
 def _geometry(p,box):
     if p.nonlinear_rows or any(v.kind!="continuous" for v in p.variables):return None
@@ -107,7 +118,12 @@ def _figure(data,p,r):
             ax.set_xlabel(data["axis_labels"][0]);ax.set_ylabel("Objective "+data["objective_unit"])
         else:
             if np.isfinite(z).any():
-                if kind=="landscape":
+                if any(data.get("discrete_axes",[])) or min(z.shape)<2:
+                    xx,yy=np.meshgrid(data["x"],data["y"]);mask=np.isfinite(z) if kind=="landscape" else np.asarray(data["feasible"],dtype=bool)
+                    if mask.any():
+                        marks=ax.scatter(xx[mask],yy[mask],c=z[mask] if kind=="landscape" else "#16867a",label="sampled grid points")
+                        if kind=="landscape":fig.colorbar(marks,ax=ax,label="Objective "+data["objective_unit"])
+                elif kind=="landscape":
                     cs=ax.contour(data["x"],data["y"],np.ma.masked_invalid(z),levels=12)
                     ax.clabel(cs,fontsize=8)
                 else:
@@ -158,14 +174,15 @@ def animate(p,r,output,fps=30,duration=6):
     if not 1<=fps<=60 or not 0<duration<=60:raise ValueError("animation bounds")
     path=Path(output)
     if path.suffix.lower()!=".mp4" or path.exists():raise ValueError("new MP4 path required")
-    events=[e for e in r["trace"] if e["objective"] is not None]
-    if not events:raise ValueError("no recorded objective events to animate")
+    if r["model_hash"]!=p.model_hash:raise ValueError("animation model mismatch")
+    events=r["trace"]
+    if not events:raise ValueError("no recorded events to animate")
     n=max(1,round(duration*fps))
     if n>1800:raise ValueError("frame cap")
     mapping=frame_map(len(events),n)
     directory=path.with_suffix(".frames");directory.mkdir(parents=True,exist_ok=False)
     for k,i in enumerate(mapping):
-        data={"kind":"convergence","events":events[:i+1],"objective_unit":p.objectives[0].unit,"bound":None}
+        data={"kind":"convergence","events":[e for e in events[:i+1] if e["objective"] is not None],"objective_unit":p.objectives[0].unit,"bound":None}
         fig=_figure(data,p,r)
         fig.savefig(directory/("frame-%06d.png"%k))
     manifest={"run_id":r["run_id"],"model_hash":p.model_hash,"fps":fps,"frames":n,"event_sequences":[events[i]["seq"] for i in mapping],"status":"frames_only"}

@@ -127,6 +127,8 @@ class JobManager:
                         if "error" in packet:raise ValueError(packet["error"])
                         r=packet["result"]
                         if j["kind"]=="solve":
+                            from .result import ResultContract
+                            ResultContract.model_validate(r)
                             if r["model_hash"]!=j["model"].model_hash:raise ValueError("model hash mismatch")
                             if r["candidate_state"]=="feasible":
                                 v=verify(j["model"],r["candidate"]["x"],j["request"].tolerances)

@@ -25,3 +25,21 @@ def test_cancel_reconnect_and_reap(monkeypatch):
         assert not manager.jobs[job]["process"].is_alive()
         assert manager.cancel(job)["state"]=="cancelled"
     finally:manager.close()
+
+def test_native_hard_timeout_reaps(monkeypatch):
+    import aetheroptimization.jobs as jobs
+    monkeypatch.setattr(jobs,"_worker",stalled_worker)
+    manager=JobManager()
+    try:
+        job=manager.submit(load_example("F01-production"),SolveRequest(time_seconds=.1))
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            result=manager.get(job)
+            if result["state"]!="running":break
+            time.sleep(.05)
+        assert result["state"]=="time_limit"
+        assert result["result"]["termination"]=="time_limit"
+        assert result["result"]["claim"] in ("none","feasible_only")
+        assert not manager.jobs[job]["process"].is_alive()
+        assert manager.cancel(job)==result
+    finally:manager.close()

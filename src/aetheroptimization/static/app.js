@@ -58,7 +58,7 @@ async function poll(){
   if(s.state==="running"){setTimeout(()=>poll().catch(fail),300);return}
   job=null;$("cancel").disabled=true;
   message(s.state+(edited?" — historical model":""));
-  if(s.state!=="finished"){$("errors").textContent=s.error||s.state;return}
+  if(s.state!=="finished"){$("errors").textContent=s.error||s.state;if(!s.result)return}
   run=s.result;history.push({id:current,kind:s.kind,run});const entry=document.createElement("option");entry.value=current;entry.textContent=s.kind+" · "+current; $("history").append(entry);$("history").value=current;$("download").disabled=false;
   if(s.kind!=="solve"){$("experiment").textContent=JSON.stringify(run,null,2);experimentView(run);return}
   $("termination").textContent=run.termination;$("candidate").textContent=run.candidate_state;$("claim").textContent=run.claim;
@@ -179,11 +179,11 @@ function drawChart(){
  else return;
  const a=axesContext(ctx,graph.width,graph.height,displayRange(xr,pan[0]),displayRange(yr,pan[1]),xlabel,ylabel);
  ctx.save();ctx.beginPath();ctx.rect(a.left,a.top,a.right-a.left,a.bottom-a.top);ctx.clip();
- if(d.dimension===2){const z=d.z.flat().filter(finite),zrange=range(z.length?z:[0,1]);const dx=d.x[1]-d.x[0],dy=d.y[1]-d.y[0];
-  d.y.forEach((y,j)=>d.x.forEach((x,i)=>{const v=d.z[j][i],ok=d.feasible[j][i];if(!finite(v))ctx.fillStyle="#d6dbe0";else if(d.kind==="feasible-region")ctx.fillStyle=ok?"#a1dac8":"#e4e9ec";else{const t=(v-zrange[0])/(zrange[1]-zrange[0]);ctx.fillStyle="hsl("+String(210-165*t)+" 64% 67%)"}ctx.fillRect(a.X(x-dx/2),a.Y(y+dy/2),Math.abs(a.X(x+dx/2)-a.X(x-dx/2))+1,Math.abs(a.Y(y-dy/2)-a.Y(y+dy/2))+1);points.push({x,y,text:xlabel+"="+x.toPrecision(5)+"; "+ylabel+"="+y.toPrecision(5)+"; objective="+(v??"invalid")+"; feasible="+ok,grid:true})}));
+ if(d.dimension===2){const z=d.z.flat().filter(finite),zrange=range(z.length?z:[0,1]);const dx=d.x.length>1?d.x[1]-d.x[0]:1,dy=d.y.length>1?d.y[1]-d.y[0]:1;
+  d.y.forEach((y,j)=>d.x.forEach((x,i)=>{const v=d.z[j][i],ok=d.feasible[j][i];if(!finite(v))ctx.fillStyle="#d6dbe0";else if(d.kind==="feasible-region")ctx.fillStyle=ok?"#a1dac8":"#e4e9ec";else{const t=(v-zrange[0])/(zrange[1]-zrange[0]);ctx.fillStyle="hsl("+String(210-165*t)+" 64% 67%)"}if(d.discrete_axes?.some(Boolean)){ctx.beginPath();ctx.arc(a.X(x),a.Y(y),4,0,Math.PI*2);ctx.fill()}else{ctx.fillRect(a.X(x-dx/2),a.Y(y+dy/2),Math.abs(a.X(x+dx/2)-a.X(x-dx/2))+1,Math.abs(a.Y(y-dy/2)-a.Y(y+dy/2))+1)}points.push({x,y,text:xlabel+"="+x.toPrecision(5)+"; "+ylabel+"="+y.toPrecision(5)+"; objective="+(v??"invalid")+"; feasible="+ok,grid:true})}));
   if(d.geometry?.vertices?.length){ctx.strokeStyle="#075b50";ctx.lineWidth=2;ctx.beginPath();d.geometry.vertices.forEach(([x,y],i)=>i?ctx.lineTo(a.X(x),a.Y(y)):ctx.moveTo(a.X(x),a.Y(y)));if(d.geometry.kind==="polygon")ctx.closePath();ctx.stroke()}
   for(const e of d.events){if(e.x?.length===2&&["evaluation","accepted_iterate","incumbent"].includes(e.kind))points.push({x:e.x[0],y:e.x[1],text:e.kind+" #"+e.seq,color:e.kind==="accepted_iterate"?"#a14a15":"#38576c"})}
-  if(d.candidate)points.push({x:d.candidate.x[0],y:d.candidate.x[1],text:"Verified candidate",color:"#101b28",marker:true})
+  if(d.candidate)points.push({x:d.candidate.x[0],y:d.candidate.x[1],text:"Verified feasible candidate",color:"#101b28",marker:true})
  }
  for(const p of points){if(p.grid)continue;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(a.X(p.x),a.Y(p.y),p.marker?6:3,0,Math.PI*2);ctx.fill()}
  ctx.restore();chartPoints=points.map(p=>({...p,px:a.X(p.x),py:a.Y(p.y)}));$("plottooltip").textContent="Actual data only · "+(d.render_evaluations??d.events?.length??points.length)+" samples/events. Gray grid = invalid; feasible-region green = feasible.";
