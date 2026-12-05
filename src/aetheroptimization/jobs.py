@@ -46,6 +46,19 @@ def _worker(model,request,kind,options,path):
                     r=sweep(p,request=req,resume=raw["payload"]["snapshot"] if raw else None,on_checkpoint=lambda s:store.write(id,s),**options)
                     r["checkpoint_id"]=id
             elif kind=="compare":r=compare(p,request=req,**options)
+            elif kind=="animation":
+                from .render import animate
+                from .project import _checked_model_run
+                import zipfile
+                original=options["original_result"]
+                _checked_model_run(p,original)
+                directory=Path(path).with_suffix(".animation");directory.mkdir(exist_ok=False)
+                marker=Path(path).with_suffix(".cancel")
+                r=animate(p,original,directory/"trajectory.mp4",options["fps"],options["duration"],resolution=options["resolution"],cancelled=marker.exists)
+                with zipfile.ZipFile(directory/"frames.zip","w",compression=zipfile.ZIP_STORED) as archive:
+                    for member in sorted((directory/"trajectory.frames").iterdir()):
+                        if marker.exists():raise RuntimeError("animation cancelled")
+                        archive.write(member,member.name)
             elif kind=="sensitivity":
                 from .sensitivity import rhs_sensitivity
                 r=rhs_sensitivity(p,options["original_result"],options["row"],options["side"],options["delta"],request=req)
@@ -120,6 +133,8 @@ class JobManager:
         except (ValueError,KeyError,TypeError,OSError) as exc:j["error"]=(j["error"] or "")+" Checkpoint rejected: "+str(exc)
     def _stop(self,j,state):
         p=j["process"]
+        if p.is_alive() and j["kind"]=="animation":
+            j["path"].with_suffix(".cancel").touch();p.join(5)
         if p.is_alive():p.terminate();p.join(1)
         if p.is_alive():p.kill();p.join()
         else:p.join()

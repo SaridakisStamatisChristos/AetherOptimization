@@ -8,7 +8,7 @@ from pathlib import Path
 from importlib.resources import files
 import secrets
 from fastapi import FastAPI,HTTPException,Request
-from fastapi.responses import HTMLResponse,JSONResponse,Response
+from fastapi.responses import HTMLResponse,JSONResponse,Response,FileResponse
 from .gallery import examples,load_example
 from .model import ProblemSpec,SolveRequest,strict_loads
 from .solver import capabilities,auto,compatible
@@ -16,8 +16,9 @@ from .jobs import JobManager
 from .render import figure_bytes,plot_data
 from .project import pack_run,unpack_run
 
-def create_app(port=8767):
-    nonce=secrets.token_urlsafe(32);manager=JobManager()
+def create_app(port=8767,checkpoint_dir=None):
+    from .checkpoints import default_root
+    nonce=secrets.token_urlsafe(32);manager=JobManager(checkpoint_dir if checkpoint_dir is not None else default_root())
     async def monitor():
         while True:
             await asyncio.sleep(.2);manager.refresh()
@@ -88,6 +89,16 @@ def create_app(port=8767):
             return {"id":manager.submit(p,req,kind,body.get("options",{}))}
         except (ValueError,KeyError,TypeError) as exc:raise HTTPException(422,str(exc))
         except RuntimeError as exc:raise HTTPException(429,str(exc))
+    @app.get("/api/v1/checkpoints")
+    def checkpoints():return manager.checkpoints.list()
+    @app.post("/api/v1/checkpoints/{id}/resume",status_code=202)
+    def resume_checkpoint(id:str):
+        try:
+            job,p=manager.resume_sweep(id)
+            return {"id":job,"model":p.model_dump(mode="json"),"checkpoint_id":id}
+        except KeyError:raise HTTPException(404)
+        except (ValueError,TypeError) as exc:raise HTTPException(422,str(exc))
+        except RuntimeError as exc:raise HTTPException(409,str(exc))
     @app.get("/api/v1/jobs/{id}")
     def job(id:str):
         try:return manager.get(id)
@@ -180,6 +191,48 @@ def create_app(port=8767):
             return {"id":manager.submit(manager.jobs[id]["model"],req,"sensitivity",{"original_result":original,"row":body["row"],"side":body["side"],"delta":body["delta"]})}
         except (ValueError,TypeError,StopIteration) as exc:raise HTTPException(422,str(exc))
         except RuntimeError as exc:raise HTTPException(409,str(exc))
+        except KeyError:raise HTTPException(404)
+    @app.post("/api/v1/jobs/{id}/animation",status_code=202)
+    async def animation(id:str,request:Request):
+        from .render import animation_settings
+        from .project import _checked_model_run
+        try:
+            body=await payload(request)
+            if not isinstance(body,dict) or set(body)-{"fps","duration","resolution","child"}:raise ValueError("invalid animation settings")
+            fps=body.get("fps",30);duration=body.get("duration",6);resolution=body.get("resolution","720p")
+            animation_settings(fps,duration,resolution)
+            state=manager.get(id)
+            if state["state"]=="running" or state["result"] is None:raise HTTPException(409,"recorded result required")
+            r=state["result"];p=manager.jobs[id]["model"]
+            if state["kind"] in ("compare","sweep","pareto"):
+                child=body.get("child")
+                if type(child) is not int or child<0:raise ValueError("explicit child index required")
+                if state["kind"]=="compare":r=r["runs"][child]
+                else:
+                    entry=r["runs" if state["kind"]=="sweep" else "points"][child]
+                    p=ProblemSpec.model_validate(entry["model"]);r=entry["result"]
+            elif state["kind"]!="solve":raise ValueError("not a scalar or experiment run")
+            if r is None or not r.get("trace"):raise ValueError("selected result has no recorded trace")
+            _checked_model_run(p,r)
+            job=manager.submit(p,SolveRequest(time_seconds=600),"animation",{"original_result":r,"fps":fps,"duration":duration,"resolution":resolution})
+            return {"id":job}
+        except KeyError:raise HTTPException(404)
+        except (IndexError,ValueError,TypeError) as exc:raise HTTPException(422,str(exc))
+        except RuntimeError as exc:raise HTTPException(409,str(exc))
+    @app.get("/api/v1/jobs/{id}/animation")
+    def download_animation(id:str,format:str="mp4"):
+        try:
+            state=manager.get(id)
+            if state["state"]!="finished" or state["kind"]!="animation":raise HTTPException(409,"completed animation required")
+            root=manager.jobs[id]["path"].with_suffix(".animation")
+            if format=="mp4":
+                if state["result"]["status"]!="mp4_verified":raise HTTPException(409,"verified MP4 unavailable; download frames")
+                path=root/"trajectory.mp4";media="video/mp4"
+            elif format=="frames":path=root/"frames.zip";media="application/zip"
+            elif format=="manifest":path=root/"trajectory.frames"/"manifest.json";media="application/json"
+            else:raise HTTPException(422,"unknown animation format")
+            if not path.is_file() or path.is_symlink():raise HTTPException(404)
+            return FileResponse(path,media_type=media,filename=path.name)
         except KeyError:raise HTTPException(404)
     @app.get("/api/v1/jobs/{id}/publication")
     def publication(id:str):

@@ -171,33 +171,80 @@ def render(p,r,output,kind="convergence",format="svg",*,axes=None,fixed=None):
     json_write(path.with_suffix(path.suffix+".manifest.json"),manifest)
     return manifest
 
-def animate(p,r,output,fps=30,duration=6):
-    if not 1<=fps<=60 or not 0<duration<=60:raise ValueError("animation bounds")
+def animation_settings(fps,duration,resolution):
+    if type(fps) is not int or not 1<=fps<=60 or type(duration) not in (int,float) or not math.isfinite(duration) or not 0<duration<=60:raise ValueError("animation bounds")
+    if resolution not in ("720p","1080p"):raise ValueError("unsupported resolution")
+    n=max(1,round(duration*fps))
+    if n>1800:raise ValueError("frame cap")
+    return n,(1280,720) if resolution=="720p" else (1920,1080)
+
+def _encoder(args,timeout,cancelled):
+    import time
+    p=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    end=time.monotonic()+timeout
+    try:
+        while True:
+            if cancelled():raise RuntimeError("animation cancelled")
+            if time.monotonic()>=end:raise subprocess.TimeoutExpired(args,timeout)
+            try:
+                stdout,stderr=p.communicate(timeout=.2)
+                return subprocess.CompletedProcess(args,p.returncode,stdout,stderr)
+            except subprocess.TimeoutExpired:pass
+    finally:
+        if p.poll() is None:
+            p.terminate()
+            try:p.communicate(timeout=2)
+            except subprocess.TimeoutExpired:p.kill();p.communicate()
+
+def animate(p,r,output,fps=30,duration=6,*,resolution="720p",cancelled=None):
+    """Render actual recorded events, without rerunning the optimization."""
+    import matplotlib
+    cancelled=cancelled or (lambda:False)
+    n,(width,height)=animation_settings(fps,duration,resolution)
     path=Path(output)
     if path.suffix.lower()!=".mp4" or path.exists():raise ValueError("new MP4 path required")
     if r["model_hash"]!=p.model_hash:raise ValueError("animation model mismatch")
     events=r["trace"]
     if not events:raise ValueError("no recorded events to animate")
-    n=max(1,round(duration*fps))
-    if n>1800:raise ValueError("frame cap")
     mapping=frame_map(len(events),n)
     directory=path.with_suffix(".frames");directory.mkdir(parents=True,exist_ok=False)
+    trace_hash=hashlib.sha256(canonical_bytes(events)).hexdigest()
+    observed=[e["objective"] for e in events if e["objective"] is not None]
+    yr=None
+    if observed:
+        lo,hi=min(observed),max(observed)
+        pad=max(abs(lo)*.01,abs(hi)*.01,1e-8) if lo==hi else (hi-lo)*.05
+        if math.isfinite(lo-pad) and math.isfinite(hi+pad):yr=(lo-pad,hi+pad)
+    xr=(events[0]["seq"]-.5,events[-1]["seq"]+.5)
+    frame_hashes={};total_bytes=0
     for k,i in enumerate(mapping):
+        if cancelled():raise RuntimeError("animation cancelled")
         data={"kind":"convergence","events":[e for e in events[:i+1] if e["objective"] is not None],"objective_unit":p.objectives[0].unit,"bound":None}
-        fig=_figure(data,p,r)
-        fig.savefig(directory/("frame-%06d.png"%k))
-    manifest={"run_id":r["run_id"],"model_hash":p.model_hash,"fps":fps,"frames":n,"event_sequences":[events[i]["seq"] for i in mapping],"event_kinds":[events[i]["kind"] for i in mapping],"last_objective_sequence":next((e["seq"] for e in reversed(events) if e["objective"] is not None),None),"status":"frames_only"}
+        fig=_figure(data,p,r);fig.set_size_inches(width/100,height/100)
+        fig.suptitle("Observed event "+str(events[i]["seq"])+" | "+events[i]["kind"]+" | recorded trace, not interpolated")
+        ax=fig.axes[0];ax.set_xlim(*xr)
+        if yr is not None:ax.set_ylim(*yr)
+        name="frame-%06d.png"%k;target=directory/name
+        fig.savefig(target);fig.clear()
+        total_bytes+=target.stat().st_size
+        if total_bytes>512*1024**2:raise ValueError("animation frame storage cap")
+        frame_hashes[name]=hashlib.sha256(target.read_bytes()).hexdigest()
+    manifest={"run_id":r["run_id"],"model_hash":p.model_hash,"request_hash":r["request_hash"],"trace_sha256":trace_hash,"renderer":"matplotlib "+matplotlib.__version__,"resolution":resolution,"width":width,"height":height,"fps":fps,"duration_seconds":n/fps,"frames":n,"axes":{"sequence":list(xr),"objective":list(yr) if yr else None,"objective_unit":p.objectives[0].unit},"event_sequences":[events[i]["seq"] for i in mapping],"event_kinds":[events[i]["kind"] for i in mapping],"last_objective_sequence":next((e["seq"] for e in reversed(events) if e["objective"] is not None),None),"frame_sha256":frame_hashes,"status":"frames_only"}
     ffmpeg=shutil.which("ffmpeg");ffprobe=shutil.which("ffprobe")
     if ffmpeg and ffprobe:
-        result=subprocess.run([ffmpeg,"-nostdin","-n","-loglevel","error","-framerate",str(fps),"-i",str(directory/"frame-%06d.png"),"-c:v","libx264","-pix_fmt","yuv420p",str(path)],capture_output=True,timeout=300)
-        if result.returncode==0:
-            probe=subprocess.run([ffprobe,"-v","error","-count_frames","-select_streams","v:0","-show_entries","stream=nb_read_frames,duration","-of","json",str(path)],capture_output=True,timeout=30)
-            if probe.returncode==0:
-                try:
+        try:
+            result=_encoder([ffmpeg,"-nostdin","-n","-loglevel","error","-framerate",str(fps),"-i",str(directory/"frame-%06d.png"),"-c:v","libx264","-pix_fmt","yuv420p",str(path)],300,cancelled)
+            if result.returncode==0:
+                probe=_encoder([ffprobe,"-v","error","-count_frames","-select_streams","v:0","-show_entries","stream=nb_read_frames,duration,width,height","-of","json",str(path)],30,cancelled)
+                if probe.returncode==0:
                     stream=json.loads(probe.stdout)["streams"][0]
-                    if int(stream["nb_read_frames"])==n and abs(float(stream["duration"])-n/fps)<=1/fps+.02:manifest["status"]="mp4_verified"
-                except (ValueError,KeyError,IndexError):pass
-        if manifest["status"]!="mp4_verified":manifest["warning"]="Encoder or frame verification failed; numbered frames retained."
+                    if int(stream["nb_read_frames"])==n and abs(float(stream["duration"])-n/fps)<=1/fps+.02 and (stream["width"],stream["height"])==(width,height):
+                        manifest["status"]="mp4_verified"
+                        with path.open("rb") as f:manifest["mp4_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
+        except (OSError,ValueError,KeyError,IndexError,subprocess.TimeoutExpired):pass
+        if manifest["status"]!="mp4_verified":
+            path.unlink(missing_ok=True)
+            manifest["warning"]="Encoder or frame verification failed; numbered frames retained."
     else:manifest["warning"]="FFmpeg/ffprobe unavailable; numbered PNG frames retained."
     json_write(directory/"manifest.json",manifest)
     return manifest
