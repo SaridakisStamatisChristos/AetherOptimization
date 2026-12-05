@@ -1,5 +1,6 @@
 """Public numerical adapter service; never infer feasibility from termination."""
 from __future__ import annotations
+import ast
 import hashlib
 import math
 import platform
@@ -15,6 +16,7 @@ from .evaluation import Evaluator,gradient,row_value
 from .expression import DomainError
 from .verify import verify,gap
 from .certificates import lp_dual,qp_certificate
+from .result import SolveResult
 
 METHODS=("highs-lp","highs-milp","scalar-bounded","bfgs","lbfgsb","slsqp","qp-small","multistart","differential-evolution")
 class BudgetExceeded(Exception):
@@ -40,11 +42,12 @@ def compatible(p,m):
     if m=="bfgs" and any(v.lower is not None or v.upper is not None for v in p.variables): return "BFGS does not accept bounds"
     if m in ("scalar-bounded","multistart","differential-evolution") and not box: return "finite box required"
     if m=="scalar-bounded" and len(p.variables)!=1: return "one variable required"
+    if m in ("slsqp","qp-small") and len(p.linear_rows)+len(p.nonlinear_rows)>1024:return "small constrained adapter row cap"
     if m=="qp-small":
         if o.kind!="quadratic" or p.nonlinear_rows: return "affine constrained quadratic required"
         s=1 if o.sense=="min" else -1
         if np.linalg.eigvalsh(s*np.asarray(o.matrix))[0]<0: return "normalized objective is not verified PSD"
-    if m in ("bfgs","lbfgsb","slsqp","qp-small") and any("abs(" in expr.replace(" ","") for expr in [o.expression or ""]+[r.expression for r in p.nonlinear_rows]):
+    if m in ("bfgs","lbfgsb","slsqp","qp-small") and any(any(isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=="abs" for node in ast.walk(ast.parse(expr,mode="eval"))) for expr in [o.expression or "0"]+[r.expression for r in p.nonlinear_rows]):
         return "abs is not supported by smooth methods"
     return None
 
@@ -81,18 +84,20 @@ def solve(problem,request=None):
     def finish():
         out["count_policy"]="objective counts adapter-owned solver and diagnostic evaluations; final original-model verification is separately counted; native provider evaluation counts are unavailable."
         out["runtime_seconds"]=time.monotonic()-start
-        return out
+        return SolveResult.checked(out)
     reason=compatible(p,method)
     if reason:
         out["raw_message"]=reason; return finish()
     o=p.objectives[0]; s=1 if o.sense=="min" else -1
     lo,hi=numeric_bounds(p); n=len(lo)
     ev=Evaluator(p); best=None; bestval=np.inf; best_report=None; seq=0
-    trace=out["trace"]
+    trace=out["trace"];best_event=None;last_value=None;last_x=None
     def event(kind,x=None,value=None):
-        nonlocal seq
+        nonlocal seq,best_event
         seq+=1
-        v=dict(seq=seq,elapsed=time.monotonic()-start,kind=kind,x=None if x is None else np.asarray(x).tolist(),objective=_finite(value),provenance="adapter")
+        coords=None if x is None else np.asarray(x,dtype=float)
+        v=dict(seq=seq,elapsed=time.monotonic()-start,kind=kind,x=None if coords is None or not np.all(np.isfinite(coords)) else coords.tolist(),objective=_finite(value),provenance="adapter")
+        if kind=="incumbent":best_event=v
         if len(trace)<req.max_trace_rows: trace.append(v)
         else:
             # First and latest are retained; sequence gaps expose truncation.
@@ -113,6 +118,7 @@ def solve(problem,request=None):
                 best=np.asarray(x).copy(); bestval=value; best_report=report
                 event("incumbent",best,s*value)
     def objective(x):
+        nonlocal last_value,last_x
         budget(); out["counts"]["objective"]+=1
         # One original objective evaluation for each counted solver call.
         report=verify(p,x,req.tolerances)
@@ -120,6 +126,7 @@ def solve(problem,request=None):
         if report["objective_values"] is None:
             event("invalid_evaluation",x); raise DomainError(report.get("error","invalid trial"))
         val=report["objective_values"][0]
+        last_x=np.asarray(x).copy();last_value=val
         event("evaluation",x,val)
         record(x,report)
         return s*val
@@ -130,7 +137,7 @@ def solve(problem,request=None):
         if o.kind=="quadratic": return s*(np.asarray(o.matrix)@x+np.asarray(o.coefficients))
         return gradient(p,x,objective)
     def callback(x,*args):
-        event("accepted_iterate",x)
+        event("accepted_iterate",x,last_value if last_x is not None and np.array_equal(x,last_x) else None)
         if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
     result=None; rawx=None
     try:
@@ -163,18 +170,21 @@ def solve(problem,request=None):
             else:
                 def run(x,alg,maxiter):
                     cons=[]
-                    for row in p.linear_rows:
-                        def fun(z,r=row):
-                            out["counts"]["constraint"]+=1
-                            if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
-                            return row_value(r,z*scale)
-                        cons.append(optimize.NonlinearConstraint(fun,-np.inf if row.lower is None else row.lower,np.inf if row.upper is None else row.upper))
+                    if p.linear_rows:
+                        A=affine_matrix(p).multiply(scale).tocsr()
+                        cons.append(optimize.LinearConstraint(A,[r.lower if r.lower is not None else -np.inf for r in p.linear_rows],[r.upper if r.upper is not None else np.inf for r in p.linear_rows]))
                     for i,row in enumerate(p.nonlinear_rows):
                         def fun(z,i=i):
                             out["counts"]["constraint"]+=1
                             if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
                             return ev.nonlinear(i,z*scale)
-                        cons.append(optimize.NonlinearConstraint(fun,-np.inf if row.lower is None else row.lower,np.inf if row.upper is None else row.upper))
+                        def row_jac(z,i=i):
+                            def evaluated(x):
+                                out["counts"]["constraint"]+=1
+                                if time.monotonic()-start>=req.time_seconds:raise BudgetExceeded("time_limit")
+                                return ev.nonlinear(i,x)
+                            return gradient(p,z*scale,evaluated)*scale
+                        cons.append(optimize.NonlinearConstraint(fun,-np.inf if row.lower is None else row.lower,np.inf if row.upper is None else row.upper,jac=row_jac))
                     opts={"maxiter":maxiter}
                     if alg=="SLSQP": opts["ftol"]=1e-12
                     if alg in ("BFGS","L-BFGS-B"): opts["gtol"]=min(req.tolerances.stationarity,1e-7)
@@ -182,15 +192,15 @@ def solve(problem,request=None):
                     r.x=r.x*scale
                     return r
                 if method=="multistart":
-                    rng=np.random.Generator(np.random.PCG64(seed))
-                    starts=[x0]+[rng.uniform(lo,hi) for _ in range(7)]
+                    seeds=[int.from_bytes(hashlib.sha256(canonical_bytes([seed,"start",i])).digest()[:8],"big") for i in range(8)]
+                    starts=[x0]+[np.random.Generator(np.random.PCG64(z)).uniform(lo,hi) for z in seeds[1:]]
                     out["attempts"]=[]
                     for i,x in enumerate(starts):
                         try:
                             result=run(x,"L-BFGS-B",max(1,req.max_iterations//len(starts)))
-                            out["attempts"].append(dict(id=i,start=x.tolist(),status=int(result.status),message=str(result.message)))
+                            out["attempts"].append(dict(id=i,seed=seeds[i],start=x.tolist(),status=int(result.status),message=str(result.message)))
                         except (DomainError,BudgetExceeded) as exc:
-                            out["attempts"].append(dict(id=i,start=x.tolist(),status=str(exc)))
+                            out["attempts"].append(dict(id=i,seed=seeds[i],start=x.tolist(),status=str(exc)))
                             if isinstance(exc,BudgetExceeded):raise
                     if result is None:out["termination"]="numerical_error"
                 else:
@@ -258,8 +268,10 @@ def solve(problem,request=None):
                 out["warnings"].append("Stationarity unavailable within budget")
         if out["bound"] is not None:
             out["gap"]=gap(best_report["objective_values"][0],out["bound"],o.sense,req.tolerances.gap)
-    if seq>len(trace):out["warnings"].append("Trace truncated: original sequence IDs retained; intermediate events omitted.")
-    if best is not None and not any(e["kind"]=="incumbent" and e["x"]==best.tolist() for e in trace):
-        out["warnings"].append("Best observed candidate is retained in result even if incumbent event was truncated.")
     event("status")
+    if seq>len(trace):
+        out["warnings"].append("Trace truncated: first, best incumbent and terminal event retained with original sequence IDs.")
+        mandatory={e["seq"]:e for e in [trace[0],trace[-1],best_event] if e is not None}
+        optional=[e for e in trace if e["seq"] not in mandatory]
+        out["trace"]=sorted(list(mandatory.values())+optional[:max(0,req.max_trace_rows-len(mandatory))],key=lambda e:e["seq"])
     return finish()

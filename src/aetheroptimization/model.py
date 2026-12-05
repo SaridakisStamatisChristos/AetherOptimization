@@ -13,6 +13,15 @@ Id = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")]
 class Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+class FrozenDict(dict):
+    def _deny(self,*args,**kwargs):raise TypeError("immutable model mapping")
+    __setitem__=__delitem__=clear=pop=popitem=setdefault=update=__ior__=_deny
+
+def freeze(value):
+    if isinstance(value,dict):return FrozenDict({k:freeze(v) for k,v in value.items()})
+    if isinstance(value,(list,tuple)):return tuple(freeze(v) for v in value)
+    return value
+
 class Variable(Frozen):
     id: Id
     name: str
@@ -177,6 +186,8 @@ class ProblemSpec(Frozen):
         for r in self.nonlinear_rows:
             compile_expression(r.expression, symbols)
         canonical_bytes(self.model_dump(mode="json"))
+        object.__setattr__(self,"parameters",freeze(self.parameters))
+        object.__setattr__(self,"metadata",freeze(self.metadata))
         return self
 
     @classmethod
@@ -207,5 +218,5 @@ class SolveRequest(Frozen):
     max_evaluations: int = Field(default=10000, gt=0, le=1000000)
     max_iterations: int = Field(default=1000, gt=0, le=1000000)
     time_seconds: Positive = Field(default=30., le=3600.)
-    max_trace_rows: int = Field(default=10000, ge=2, le=100000)
+    max_trace_rows: int = Field(default=10000, ge=3, le=100000)
     tolerances: Tolerances = Field(default_factory=Tolerances)
