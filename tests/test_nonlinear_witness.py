@@ -10,7 +10,7 @@ def test_disk_first_order_only():
     r=solve(p,SolveRequest(method_id="slsqp"))
     assert r.candidate_state=="feasible"
     assert r.claim in ("local_stationary","feasible_only")
-    assert r.certificate["kind"]=="nonlinear_kkt"
+    assert r["certificate"]["kind"]=="nonlinear_kkt"
     assert r.claim!="numerically_certified_global"
 def test_degenerate_active_constraint():
     p=ProblemSpec.model_validate(dict(schema_version="1.0",id="degenerate",revision=1,title="Degenerate",variables=[dict(id="x",name="x",kind="continuous",lower=None,upper=None)],objectives=[dict(id="f",sense="min",kind="expression",expression="x*x")],nonlinear_rows=[dict(id="r",expression="x*x",lower=None,upper=0)]))

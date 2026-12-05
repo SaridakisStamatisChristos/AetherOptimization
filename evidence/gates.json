@@ -8,9 +8,32 @@
     "ci": "none at initial inspection"
   },
   "claims": {
-    "release": "UNVERIFIED",
+    "release": "PARTIAL",
     "native_windows": "UNVERIFIED",
     "native_ubuntu": "UNVERIFIED"
   },
-  "gates": []
+  "gates": [
+    {
+      "revision": "ca9129749587e57c0d5a7e8f6e89ea19a5995438",
+      "workflow": 47492801282,
+      "job": 145589133066,
+      "scope": "Ubuntu Python 3.12 scoped scientific-core",
+      "result": "PASS",
+      "tests_passed": 43,
+      "warnings": 2
+    },
+    {
+      "revision": "527cf6d42e95b5b791e84e9ca2181ff35e6b65a8",
+      "workflow": 47493349217,
+      "scope": "Ubuntu scoped scientific-core",
+      "result": "PASS",
+      "note": "Does not execute browser qualification."
+    }
+  ],
+  "blockers": [
+    "Full native matrix not observed at ledger creation",
+    "No owner-selected repository license; dependency license inventory not cleared",
+    "Partial requirement coverage detailed in requirements.json",
+    "No independent multi-agent runtime attestation; repository connector used due to sandbox DNS"
+  ]
 }

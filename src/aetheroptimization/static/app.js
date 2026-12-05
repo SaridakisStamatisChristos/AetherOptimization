@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let nonce="",current=null,job=null,run=null,model=null,edited=true,sourceDirty=false,history=[],timer=null;
+let nonce="",current=null,job=null,run=null,model=null,edited=true,sourceDirty=false,history=[],timer=null,submitted=new Map();
 const message=x=>{$("status").textContent=x};
 async function api(path,body){
   const init=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Aether-Session":nonce},body:JSON.stringify(body)};
@@ -39,13 +39,15 @@ function download(name,data,type="application/json"){
 async function start(kind){
   if(job)throw Error("A run is already active");
   const selected=$("method").value;
+  sync();const prev=submitted.get(model.id);if(prev&&JSON.stringify(model)!==prev.raw&&model.revision<=prev.revision){model.revision=prev.revision+1;source()}
   await validate();
   if([...$("method").options].some(o=>o.value===selected))$("method").value=selected;
-  const request={method_id:$("method").value,max_evaluations:Number($("budget").value),time_seconds:Number($("seconds").value),seed:Number($("seed").value)};
+  const seed=Number($("seed").value);if(!Number.isSafeInteger(seed)||seed<0)throw Error("Browser seed must be a nonnegative safe integer");
+  const request={method_id:$("method").value,max_evaluations:Number($("budget").value),time_seconds:Number($("seconds").value),seed};
   const values=$("values").value.split(",").map(Number);
   const options=kind==="pareto"?{epsilons:values}:kind==="sweep"?{parameter:$("parameter").value,values}:{};
   const created=await api("/jobs",{model,request,kind,options});
-  job=created.id;current=job;edited=false;clearInterval(timer);timer=null;$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;$("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("result").textContent=$("experiment").textContent=$("event").textContent="";$("download").disabled=true;run=null;
+  submitted.set(model.id,{raw:JSON.stringify(model),revision:model.revision});job=created.id;current=job;edited=false;clearInterval(timer);timer=null;$("figure").hidden=true;$("canvas").querySelector("p").hidden=false;$("termination").textContent=$("candidate").textContent=$("claim").textContent="—";$("result").textContent=$("experiment").textContent=$("event").textContent="";$("download").disabled=true;run=null;
   $("cancel").disabled=false;message("Running");await poll()
 }
 async function poll(){

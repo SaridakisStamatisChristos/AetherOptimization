@@ -36,11 +36,15 @@ jobs:
         shell: pwsh
         run: ./install.ps1 -Wheelhouse wheelhouse
       - name: Install qualification-only tools without changing runtime lock
-        run: python -m pip install pytest==8.4.1 hypothesis==6.135.20 httpx==0.28.1 playwright==1.52.0 psutil==7.0.0
+        run: python -m pip install pytest==8.4.1 'hypothesis>=6,<7' httpx==0.28.1 playwright==1.52.0 psutil==7.0.0
       - name: Install application from locked wheelhouse into test interpreter
         run: python -m pip install --no-index --find-links wheelhouse --require-hashes -r wheelhouse/requirements.lock
       - run: python -m pytest -q
       - run: python tools/schema_export.py qualification/schemas
+      - run: python -m pip freeze
+      - name: Record actual animation export or optional absence
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python tools/animation_smoke.py
       - name: Browser capture
         if: matrix.python == '3.12'
         run: |

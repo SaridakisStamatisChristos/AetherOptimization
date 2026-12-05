@@ -27,8 +27,9 @@ def main():
                 else:external.append(r.request.url);r.abort()
             page.route("**/*",route);page.goto(url)
             page.wait_for_function("document.getElementById('status').textContent === 'Ready'")
-            page.select_option("#gallery","F01-production");page.click("#load")
-            page.wait_for_function("document.getElementById('model').value.includes('F01-production')")
+            assert page.locator("#gallery").input_value()=="F01-production"
+            assert page.locator("#objectives .editcard").count()>=1
+            assert page.locator("#rows .editcard").count()>=1
             page.click("#solve")
             page.wait_for_function("document.getElementById('candidate').textContent === 'feasible'",timeout=35000)
             page.wait_for_function("!document.getElementById('figure').hidden")
