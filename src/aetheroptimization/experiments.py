@@ -24,8 +24,9 @@ def relax(p):
 def relaxation_evidence(p,incumbent,request=None):
     if incumbent["model_hash"]!=p.model_hash or incumbent["candidate_state"]!="feasible" or verify(p,incumbent["candidate"]["x"])["state"]!="feasible":raise ValueError("invalid incumbent")
     q=relax(p);r=solve(q,request or SolveRequest(method_id="highs-lp"))
+    actual=verify(p,incumbent["candidate"]["x"])["objective_values"][0]
     bound=r["bound"] if r["claim"]=="numerically_certified_global" else None
-    return {"parent_hash":p.model_hash,"relaxation_hash":q.model_hash,"result":r,"bound":bound,"gap":gap(incumbent["candidate"]["objective_values"][0],bound,p.objectives[0].sense)}
+    return {"parent_hash":p.model_hash,"relaxation_hash":q.model_hash,"result":r,"bound":bound,"gap":gap(actual,bound,p.objectives[0].sense)}
 
 def enumerate_discrete(p,cap=100000):
     if len(p.objectives)!=1 or p.objectives[0].kind!="linear" or p.nonlinear_rows:raise ValueError("linear scalar required")
@@ -138,6 +139,7 @@ def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,r
     return {"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":runs,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in runs),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
 
 def nondominated(points,senses):
+    if not senses or any(s not in ("min","max") for s in senses):raise ValueError("invalid objective sense")
     normalized=[]
     for p in points:
         if len(p)!=len(senses) or not all(math.isfinite(x) for x in p):raise ValueError("invalid objective vector")
@@ -174,4 +176,7 @@ def pareto(p,weights=None,scales=None,epsilons=None,request=None):
         points.append({"configuration":config,"result":r,"original_feasibility":report})
     feasible=[i for i,v in enumerate(points) if v["original_feasibility"]["state"]=="feasible"]
     indices=nondominated([points[i]["original_feasibility"]["objective_values"] for i in feasible],[a.sense,b.sense])
-    return {"kind":"pareto","model_hash":p.model_hash,"points":points,"nondominated":[feasible[i] for i in indices],"normalization_scales":scales,"objective_senses":[a.sense,b.sense],"limitations":"Nondominated among observed feasible candidates only; not global coverage."}
+    duplicates={}
+    for i in feasible:
+        key=tuple(points[i]["original_feasibility"]["objective_values"]);duplicates.setdefault(key,[]).append(i)
+    return {"kind":"pareto","model_hash":p.model_hash,"points":points,"duplicate_groups":[v for v in duplicates.values() if len(v)>1],"nondominated":[feasible[i] for i in indices],"normalization_scales":scales,"objective_senses":[a.sense,b.sense],"limitations":"Nondominated among observed feasible candidates only; not global coverage."}

@@ -120,7 +120,7 @@ class ProjectStore:
     def __init__(self,root):
         self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True)
         if self.root.is_symlink():raise ValueError("symlink project")
-        for name in ("models","runs"):
+        for name in ("models","runs","sources"):
             p=self.root/name;p.mkdir(exist_ok=True)
             if p.is_symlink():raise ValueError("symlink store")
     def save_model(self,p):
@@ -132,6 +132,29 @@ class ProjectStore:
             if path.read_bytes()!=raw:raise ValueError("model hash collision or corruption")
         else:write_atomic(path,raw)
         return p.model_hash
+    def import_model(self,raw):
+        """Preserve exact source bytes independently from canonical identity."""
+        if not isinstance(raw,bytes) or len(raw)>256*1024**2:raise ValueError("invalid source bytes")
+        p=ProblemSpec.model_validate(strict_loads(raw));key=digest(raw)
+        self.save_model(p)
+        root=self.root/"sources"/key
+        if root.is_symlink():raise ValueError("symlink source")
+        root.mkdir(exist_ok=True)
+        for name,value in (("original.json",raw),("manifest.json",canonical_bytes({"schema_version":"1.0","raw_sha256":key,"model_hash":p.model_hash}))):
+            path=root/name
+            if path.is_symlink():raise ValueError("symlink source payload")
+            if path.exists():
+                if path.read_bytes()!=value:raise ValueError("source corruption")
+            else:write_atomic(path,value)
+        return p,{"raw_sha256":key,"model_hash":p.model_hash}
+    def revisions(self,model_id):
+        result=[]
+        for path in sorted((self.root/"models").glob("*.json")):
+            if path.is_symlink():raise ValueError("symlink model")
+            p=ProblemSpec.load(path)
+            if path.stem!=p.model_hash:raise ValueError("model snapshot digest mismatch")
+            if p.id==model_id:result.append({"id":p.id,"revision":p.revision,"model_hash":p.model_hash})
+        return sorted(result,key=lambda r:(r["revision"],r["model_hash"]))
     def save_result(self,p,r):
         self.save_model(p)
         key=uuid.UUID(hex=r["run_id"]).hex
