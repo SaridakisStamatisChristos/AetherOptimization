@@ -1,6 +1,10 @@
 """Loopback-only FastAPI workstation, with per-session write nonce."""
 from contextlib import asynccontextmanager
 import asyncio
+import io
+import tempfile
+import zipfile
+from pathlib import Path
 from importlib.resources import files
 import secrets
 from fastapi import FastAPI,HTTPException,Request
@@ -111,21 +115,58 @@ def create_app(port=8767):
             return {"model":p.model_dump(mode="json"),"result":r,"warning":"Imported historical claim; only original-model feasibility rechecked, certificate not recertified."}
         except (ValueError,KeyError,TypeError) as exc:raise HTTPException(422,str(exc))
     @app.get("/api/v1/jobs/{id}/data")
-    def data(id:str,kind:str="convergence"):
+    def data(id:str,kind:str="convergence",axes:str|None=None,fixed:str|None=None):
         try:
             state=manager.get(id)
             if state["result"] is None or state["kind"]!="solve":raise HTTPException(409,"no scalar result")
-            return plot_data(manager.jobs[id]["model"],state["result"],kind)
+            return plot_data(manager.jobs[id]["model"],state["result"],kind,axes=axes.split(",") if axes else None,fixed=strict_loads(fixed) if fixed else None)
         except KeyError:raise HTTPException(404)
         except ValueError as exc:raise HTTPException(422,str(exc))
     @app.get("/api/v1/jobs/{id}/plot")
-    def plot(id:str,kind:str="convergence",format:str="svg"):
+    def plot(id:str,kind:str="convergence",format:str="svg",axes:str|None=None,fixed:str|None=None):
         try:
             state=manager.get(id)
             if state["state"]!="finished" or state["kind"]!="solve":raise HTTPException(409,"no scalar run")
             p=manager.jobs[id]["model"];r=state["result"]
-            raw,_=figure_bytes(p,r,kind,format)
+            raw,_=figure_bytes(p,r,kind,format,axes=axes.split(",") if axes else None,fixed=strict_loads(fixed) if fixed else None)
             return Response(raw,media_type="image/svg+xml" if format=="svg" else "image/png")
+        except KeyError:raise HTTPException(404)
+        except ValueError as exc:raise HTTPException(422,str(exc))
+    @app.post("/api/v1/tables/preview")
+    async def table_preview(request:Request):
+        from .tables import import_table
+        try:
+            body=await payload(request)
+            p=import_table(body["csv"])
+            return {"model":p.model_dump(mode="json"),"model_hash":p.model_hash,"warning":"Coefficient table preview; confirm before replacing the editor."}
+        except (ValueError,TypeError,KeyError) as exc:raise HTTPException(422,str(exc))
+    @app.post("/api/v1/tables/export")
+    async def table_export(request:Request):
+        from .tables import export_table
+        try:
+            p=ProblemSpec.model_validate(await payload(request))
+            return Response(export_table(p),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=model.csv"})
+        except (ValueError,TypeError,KeyError) as exc:raise HTTPException(422,str(exc))
+    @app.post("/api/v1/derivatives/audit")
+    async def audit(request:Request):
+        from .audit import derivative_audit
+        try:
+            body=await payload(request)
+            return derivative_audit(ProblemSpec.model_validate(body["model"]),body["point"])
+        except (ValueError,TypeError,KeyError,ArithmeticError) as exc:raise HTTPException(422,str(exc))
+    @app.get("/api/v1/jobs/{id}/publication")
+    def publication(id:str):
+        from .publication import publication_data
+        try:
+            state=manager.get(id)
+            if state["result"] is None or state["kind"]!="solve":raise HTTPException(409,"no scalar result")
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp)/"publication"
+                publication_data(manager.jobs[id]["model"],state["result"],root)
+                stream=io.BytesIO()
+                with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as z:
+                    for p in sorted(root.iterdir()):z.write(p,p.name)
+                return Response(stream.getvalue(),media_type="application/zip",headers={"Content-Disposition":"attachment; filename=publication.zip"})
         except KeyError:raise HTTPException(404)
         except ValueError as exc:raise HTTPException(422,str(exc))
     return app

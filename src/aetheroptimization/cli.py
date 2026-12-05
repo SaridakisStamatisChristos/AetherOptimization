@@ -1,5 +1,6 @@
 import argparse
 import platform
+import json
 import shutil
 import sys
 from .model import ProblemSpec,SolveRequest,canonical_bytes
@@ -20,12 +21,14 @@ def main(argv=None):
         if cmd=="compare":q.add_argument("--methods",required=True)
         if cmd=="sweep":q.add_argument("--parameter",required=True);q.add_argument("--values",required=True)
         if cmd=="pareto":q.add_argument("--epsilons",required=True)
+    audit=sub.add_parser("audit");audit.add_argument("model");audit.add_argument("--point",required=True)
     pub=sub.add_parser("publish");pub.add_argument("run");pub.add_argument("--output",required=True)
     e=sub.add_parser("exchange");e.add_argument("action",choices=["export"]);e.add_argument("run");e.add_argument("--output",required=True)
     s=sub.add_parser("serve");s.add_argument("--host",choices=["127.0.0.1"],default="127.0.0.1");s.add_argument("--port",type=int,default=8767)
     for cmd in ("render","animate"):
         r=sub.add_parser(cmd);r.add_argument("run");r.add_argument("--output",required=True)
         if cmd=="render":r.add_argument("--plot",choices=["convergence","feasible-region","landscape","solution"],default="convergence");r.add_argument("--format",choices=["svg","png"],default="svg")
+        if cmd=="render":r.add_argument("--axes");r.add_argument("--fixed")
         else:r.add_argument("--fps",type=int,default=30);r.add_argument("--duration",type=float,default=6)
     a=parser.parse_args(argv)
     def emit(x):print(canonical_bytes(x).decode())
@@ -44,7 +47,10 @@ def main(argv=None):
             uvicorn.run(create_app(a.port),host=a.host,port=a.port);return 0
         if a.command in ("render","animate"):
             from .render import render,animate
-            p,r=load_run(a.run);emit(render(p,r,a.output,a.plot,a.format) if a.command=="render" else animate(p,r,a.output,a.fps,a.duration));return 0
+            p,r=load_run(a.run);emit(render(p,r,a.output,a.plot,a.format,axes=a.axes.split(",") if a.axes else None,fixed=json.loads(a.fixed) if a.fixed else None) if a.command=="render" else animate(p,r,a.output,a.fps,a.duration));return 0
+        if a.command=="audit":
+            from .audit import derivative_audit
+            emit(derivative_audit(ProblemSpec.load(a.model),json.loads(a.point)));return 0
         if a.command=="publish":
             from .publication import publication_data
             p,r=load_run(a.run);emit(publication_data(p,r,a.output));return 0

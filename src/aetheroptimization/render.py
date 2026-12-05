@@ -23,10 +23,13 @@ def _extent(p,r,i):
     center=r["candidate"]["x"][i] if r.get("candidate") else (v.initial or 0.)
     a=lo if lo is not None else center-5*v.scale
     b=hi if hi is not None else center+5*v.scale
+    if lo is None and a>=b:a=b-10*v.scale
+    if hi is None and b<=a:b=a+10*v.scale
     if a==b:a-=v.scale;b+=v.scale
+    if not math.isfinite(a) or not math.isfinite(b) or a>=b:raise ValueError("unrepresentable display extent")
     return a,b,lo is None or hi is None
 
-def plot_data(p,r,kind="convergence",samples=81):
+def plot_data(p,r,kind="convergence",samples=81,*,axes=None,fixed=None):
     if r["model_hash"]!=p.model_hash:raise ValueError("plot model mismatch")
     if not 3<=samples<=201:raise ValueError("grid size cap")
     if kind=="convergence":
@@ -35,18 +38,39 @@ def plot_data(p,r,kind="convergence",samples=81):
     if kind=="solution":
         return dict(kind=kind,variables=[v.model_dump(mode="json") for v in p.variables],candidate=r["candidate"],state=r["candidate_state"])
     if kind not in ("landscape","feasible-region"):raise ValueError("unknown plot")
-    if len(p.variables)>2:raise ValueError("explicit higher-dimensional slice required; not available in this build")
-    x0,x1,clipped=_extent(p,r,0);xs=np.linspace(x0,x1,samples)
-    ev=Evaluator(p)
-    def sample(x):
-        try:return ev.value(x),verify(p,x)["state"]=="feasible"
-        except (DomainError,ArithmeticError,ValueError):return None,False
-    if len(p.variables)==1:
+    n=len(p.variables);ids=[v.id for v in p.variables]
+    if axes is None:
+        if n>2:raise ValueError("explicit slice axes and fixed coordinates required")
+        axes=ids
+    if not isinstance(axes,(list,tuple)) or not 1<=len(axes)<=2 or len(set(axes))!=len(axes) or any(k not in ids for k in axes):raise ValueError("invalid plot axes")
+    if n>256:raise ValueError("slice dimension resource cap")
+    indices=[ids.index(k) for k in axes];fixed={} if fixed is None else fixed
+    if not isinstance(fixed,dict) or set(fixed)!=set(ids)-set(axes):raise ValueError("fixed coordinates must exactly cover omitted variables")
+    anchor=np.zeros(n)
+    for k,value in fixed.items():
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):raise ValueError("invalid fixed coordinate")
+        j=ids.index(k);v=p.variables[j];lo,hi=v.bounds
+        if (lo is not None and value<lo) or (hi is not None and value>hi) or (v.kind!="continuous" and value!=round(value)):raise ValueError("fixed coordinate outside domain")
+        anchor[j]=value
+    def on_slice(x):return x is not None and all(x[ids.index(k)]==v for k,v in fixed.items())
+    candidate=r["candidate"]
+    if candidate is not None:
+        candidate=dict(candidate,x=[candidate["x"][j] for j in indices]) if on_slice(candidate["x"]) else None
+    events=[dict(e,x=[e["x"][j] for j in indices]) for e in r["trace"] if on_slice(e.get("x"))]
+    common=dict(kind=kind,axis=list(axes),axis_labels=[p.variables[j].id+(" ("+p.variables[j].unit+")" if p.variables[j].unit else "") for j in indices],objective_unit=p.objectives[0].unit,fixed_coordinates=fixed,trace_scope="Only actual points lying on the declared slice",candidate=candidate,events=events)
+    x0,x1,clipped=_extent(p,r,indices[0]);xs=np.linspace(x0,x1,samples)
+    def sample(coords):
+        x=anchor.copy()
+        for i,v in zip(indices,coords):x[i]=v
+        report=verify(p,x)
+        values=report["objective_values"]
+        return (values[0] if values is not None else None),report["state"]=="feasible"
+    if len(indices)==1:
         points=[sample([x]) for x in xs]
-        return dict(kind=kind,dimension=1,x=xs.tolist(),z=[a for a,_ in points],feasible=[b for _,b in points],axis=[p.variables[0].id],clipped=clipped,render_evaluations=samples,candidate=r["candidate"],events=r["trace"])
-    y0,y1,clipped_y=_extent(p,r,1);ys=np.linspace(y0,y1,samples)
+        return dict(common,dimension=1,x=xs.tolist(),z=[a for a,_ in points],feasible=[b for _,b in points],clipped=clipped,render_evaluations=samples)
+    y0,y1,clipped_y=_extent(p,r,indices[1]);ys=np.linspace(y0,y1,samples)
     grid=[[sample([x,y]) for x in xs] for y in ys]
-    return dict(kind=kind,dimension=2,geometry=_geometry(p,[x0,x1,y0,y1]),x=xs.tolist(),y=ys.tolist(),z=[[a for a,_ in row] for row in grid],feasible=[[b for _,b in row] for row in grid],axis=[v.id for v in p.variables],clipped=clipped or clipped_y,render_evaluations=samples*samples,candidate=r["candidate"],events=r["trace"])
+    return dict(common,dimension=2,geometry=_geometry(p,[x0,x1,y0,y1]) if indices==[0,1] and n==2 else None,x=xs.tolist(),y=ys.tolist(),z=[[a for a,_ in row] for row in grid],feasible=[[b for _,b in row] for row in grid],clipped=clipped or clipped_y,render_evaluations=samples*samples)
 
 def _geometry(p,box):
     if p.nonlinear_rows or any(v.kind!="continuous" for v in p.variables):return None
@@ -80,7 +104,7 @@ def _figure(data,p,r):
             ax.scatter(np.asarray(data["x"])[ok],z[ok],s=7,label="sampled feasible")
             c=data["candidate"]
             if c is not None:ax.scatter(c["x"],c["objective_values"][:1],marker="*",s=160,label="candidate")
-            ax.set_xlabel(data["axis"][0]);ax.set_ylabel("Objective")
+            ax.set_xlabel(data["axis_labels"][0]);ax.set_ylabel("Objective "+data["objective_unit"])
         else:
             if np.isfinite(z).any():
                 if kind=="landscape":
@@ -103,26 +127,27 @@ def _figure(data,p,r):
                 if pts:ax.plot(*np.asarray(pts).T,marker=marker,linestyle="-" if tag=="accepted_iterate" else "none",alpha=.6,label=tag)
             c=data["candidate"]
             if c is not None:ax.scatter(*c["x"],marker="*",s=180,label="candidate")
-            ax.set_xlabel(data["axis"][0]);ax.set_ylabel(data["axis"][1])
+            ax.set_xlabel(data["axis_labels"][0]);ax.set_ylabel(data["axis_labels"][1])
         if ax.get_legend_handles_labels()[0]:ax.legend()
+        if data["fixed_coordinates"]:ax.text(.01,.05,"Fixed slice: "+str(data["fixed_coordinates"]),transform=ax.transAxes,fontsize=9)
         if data["clipped"]:ax.text(.01,.01,"Display clipped; not the full domain",transform=ax.transAxes,fontsize=9)
     ax.set_title(p.title+" — "+kind)
     fig.suptitle(r["termination"]+" | "+r["candidate_state"]+" | "+r["claim"],fontsize=11)
     ax.grid(alpha=.15)
     return fig
 
-def figure_bytes(p,r,kind="convergence",format="svg",samples=81):
+def figure_bytes(p,r,kind="convergence",format="svg",samples=81,*,axes=None,fixed=None):
     import io
     if format not in ("svg","png"):raise ValueError("unsupported format")
-    data=plot_data(p,r,kind,samples);fig=_figure(data,p,r)
+    data=plot_data(p,r,kind,samples,axes=axes,fixed=fixed);fig=_figure(data,p,r)
     stream=io.BytesIO()
     fig.savefig(stream,format=format,metadata={"Date":None} if format=="svg" else None)
     return stream.getvalue(),data
 
-def render(p,r,output,kind="convergence",format="svg"):
+def render(p,r,output,kind="convergence",format="svg",*,axes=None,fixed=None):
     path=Path(output)
     if path.suffix.lower()!="."+format:raise ValueError("format and suffix disagree")
-    raw,data=figure_bytes(p,r,kind,format)
+    raw,data=figure_bytes(p,r,kind,format,axes=axes,fixed=fixed)
     write_atomic(path,raw)
     manifest={"run_id":r["run_id"],"model_hash":p.model_hash,"format":format,"kind":kind,"sha256":hashlib.sha256(raw).hexdigest(),"data_sha256":hashlib.sha256(canonical_bytes(data)).hexdigest()}
     json_write(path.with_suffix(path.suffix+".data.json"),data)
