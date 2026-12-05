@@ -3,6 +3,11 @@ on:
   pull_request:
     types: [opened, reopened, ready_for_review]
   workflow_dispatch:
+  push:
+    branches: ['implementation/**']
+    paths:
+      - 'tests/browser_smoke.py'
+      - '.github/workflows/native-qualification.yml'
 permissions:
   contents: read
 jobs:
@@ -10,8 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ['3.11', '3.12']
+        # Playwright 1.52 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
+        # Browser repair pushes exercise only the two affected 3.12 lanes.
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-24.04","python":"3.12"},{"os":"windows-latest","python":"3.12"}]' || '[{"os":"ubuntu-24.04","python":"3.11"},{"os":"ubuntu-24.04","python":"3.12"},{"os":"windows-latest","python":"3.11"},{"os":"windows-latest","python":"3.12"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -45,6 +51,9 @@ jobs:
       - name: Record actual animation export or optional absence
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: python tools/animation_smoke.py
+      - name: Browser dependencies (Ubuntu)
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python -m playwright install-deps chromium
       - name: Browser capture
         if: matrix.python == '3.12'
         run: |

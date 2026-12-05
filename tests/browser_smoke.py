@@ -1,11 +1,26 @@
-"""Actual browser and installed workbench; run explicitly in native qualification."""
+"""Installed browser workflow under the production CSP (no bypass or page eval)."""
 import argparse
+import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
 import urllib.request
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
+
+def objective(page,expected,timeout=35):
+    deadline=time.monotonic()+timeout
+    last=None
+    while time.monotonic()<deadline:
+        raw=page.locator("#result").text_content(timeout=3000)
+        try:
+            last=json.loads(raw or "{}")
+            values=last.get("candidate",{}).get("objective_values",[])
+            if values and abs(values[0]-expected)<1e-8:return last
+        except (ValueError,TypeError,AttributeError):pass
+        time.sleep(.1)
+    raise AssertionError(f"Expected objective {expected}, last result {last!r}")
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("--output",type=Path,required=True);a=parser.parse_args()
@@ -21,33 +36,50 @@ def main():
         with sync_playwright() as pw:
             browser=pw.chromium.launch()
             page=browser.new_page(viewport={"width":1280,"height":800})
-            external=[]
+            external=[];errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
             def route(r):
                 if r.request.url.startswith(url+"/"):r.continue_()
                 else:external.append(r.request.url);r.abort()
-            page.route("**/*",route);page.goto(url)
-            page.wait_for_function("document.getElementById('status').textContent === 'Ready'")
-            assert page.locator("#gallery").input_value()=="F01-production"
-            assert page.locator("#objectives .editcard").count()>=1
-            assert page.locator("#rows .editcard").count()>=1
-            page.click("#solve")
-            page.wait_for_function("document.getElementById('candidate').textContent === 'feasible'",timeout=35000)
-            page.wait_for_function("!document.getElementById('figure').hidden")
-            assert "numerically_certified_global" in page.locator("#claim").inner_text()
-            page.screenshot(path=str(a.output/"production-desktop.png"),full_page=True)
-            page.set_viewport_size({"width":1024,"height":800})
-            page.screenshot(path=str(a.output/"production-narrow.png"),full_page=True)
-            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1")
-            assert not external,external
-            page.locator("#rows .editcard").first.get_by_label("upper",exact=True).fill("3")
-            page.locator("#rows .editcard").first.get_by_label("upper",exact=True).press("Tab")
-            page.wait_for_function("document.getElementById(\'status\').textContent.includes(\'historical\')")
-            page.click("#solve")
-            page.wait_for_function("document.getElementById(\'history\').options.length===2",timeout=35000)
-            page.wait_for_function("JSON.parse(document.getElementById(\'result\').textContent).candidate.objective_values[0]===8",timeout=35000)
-            page.locator("#history").select_option(index=0);page.click("#inspect")
-            page.wait_for_function("JSON.parse(document.getElementById(\'result\').textContent).candidate.objective_values[0]===10")
-            browser.close()
+            page.route("**/*",route)
+            try:
+                response=page.goto(url)
+                assert response is not None and response.ok
+                csp=response.headers.get("content-security-policy","")
+                assert "script-src 'self'" in csp and "'unsafe-eval'" not in csp
+                expect(page.locator("#status")).to_have_text("Ready",timeout=30000)
+                expect(page.locator("#gallery")).to_have_value("F01-production")
+                assert page.locator("#objectives .editcard").count()>=1
+                assert page.locator("#rows .editcard").count()>=1
+                page.click("#solve")
+                expect(page.locator("#candidate")).to_have_text("feasible",timeout=35000)
+                expect(page.locator("#claim")).to_contain_text("numerically_certified_global")
+                first=objective(page,10)
+                expect(page.locator("#figure")).to_be_visible(timeout=30000)
+                page.screenshot(path=str(a.output/"production-desktop.png"),full_page=True)
+                page.set_viewport_size({"width":1024,"height":800})
+                page.screenshot(path=str(a.output/"production-narrow.png"),full_page=True)
+                cdp=page.context.new_cdp_session(page)
+                metrics=cdp.send("Page.getLayoutMetrics")
+                assert metrics["cssContentSize"]["width"]<=metrics["cssLayoutViewport"]["clientWidth"]+1,metrics
+                cdp.detach()
+                field=page.locator("#rows .editcard").first.get_by_label("upper",exact=True)
+                field.fill("3");field.press("Tab")
+                expect(page.locator("#status")).to_contain_text("historical")
+                page.click("#solve")
+                expect(page.locator("#history option")).to_have_count(2,timeout=35000)
+                second=objective(page,8)
+                assert second["model_hash"]!=first["model_hash"]
+                page.locator("#history").select_option(index=0);page.click("#inspect")
+                restored=objective(page,10)
+                assert restored["model_hash"]==first["model_hash"]
+                assert not external,external
+                assert not errors,errors
+            except Exception:
+                page.screenshot(path=str(a.output/"failure.png"),full_page=True)
+                (a.output/"browser-diagnostics.json").write_text(json.dumps({"page_errors":errors,"external_requests":external,"status":page.locator("#status").text_content(),"errors":page.locator("#errors").text_content()},indent=2),encoding="utf-8")
+                raise
+            finally:browser.close()
     finally:
         p.terminate()
         try:p.wait(5)
