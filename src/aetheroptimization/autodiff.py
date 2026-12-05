@@ -31,7 +31,7 @@ def expression_gradient(source,symbols,variables,env):
             if isinstance(node.op,ast.Div):return x/y,(g-(x/y)*h)/y
             if isinstance(node.op,ast.Pow):
                 value=checked(x**y)
-                if np.any(h):
+                if any(isinstance(k,ast.Name) and k.id in indices for k in ast.walk(node.right)):
                     if x<=0:raise DomainError("variable exponent requires positive base for derivative")
                     return value,value*(h*math.log(x)+y*g/x)
                 if y==0:return value,zero()

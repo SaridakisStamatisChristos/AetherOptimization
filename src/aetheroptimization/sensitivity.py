@@ -2,10 +2,11 @@
 from .experiments import derive
 from .solver import solve
 from .model import SolveRequest
+import math
 
-def rhs_sensitivity(p,r,row_id,side,delta):
+def rhs_sensitivity(p,r,row_id,side,delta,request=None):
     if r["model_hash"]!=p.model_hash or r["claim"]!="numerically_certified_global" or r["certificate"]["kind"]!="lp_dual":raise ValueError("verified LP dual required")
-    if side not in ("lower","upper","equality") or delta==0:raise ValueError("invalid perturbation")
+    if side not in ("lower","upper","equality") or not isinstance(delta,(int,float)) or not math.isfinite(delta) or delta==0:raise ValueError("invalid perturbation")
     row=next(x for x in p.linear_rows if x.id==row_id)
     sign=1 if p.objectives[0].sense=="min" else -1
     cert=r["certificate"]
@@ -20,7 +21,7 @@ def rhs_sensitivity(p,r,row_id,side,delta):
     def edit(d):
         target=next(x for x in d["linear_rows"] if x["id"]==row_id)
         for k in (("lower","upper") if side=="equality" else (side,)):target[k]+=delta
-    q=derive(p,edit,"rhs-sensitivity");changed=solve(q,SolveRequest(method_id="highs-lp"))
+    q=derive(p,edit,"rhs-sensitivity");changed=solve(q,request or SolveRequest(method_id="highs-lp",tolerances=SolveRequest.model_validate(r["request"]).tolerances))
     slope=None;stable=False
     def active(v):
         return {(x["kind"],x["id"],x.get("side")) for x in v["feasibility"]["rows"] if x.get("limit") is not None and abs(x["value"]-x["limit"])<=x["tolerance"]}

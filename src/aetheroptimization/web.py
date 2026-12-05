@@ -166,7 +166,7 @@ def create_app(port=8767):
             body=await payload(request)
             return derivative_audit(ProblemSpec.model_validate(body["model"]),body["point"])
         except (ValueError,TypeError,KeyError,ArithmeticError) as exc:raise HTTPException(422,str(exc))
-    @app.post("/api/v1/jobs/{id}/sensitivity")
+    @app.post("/api/v1/jobs/{id}/sensitivity",status_code=202)
     async def sensitivity(id:str,request:Request):
         from .sensitivity import rhs_sensitivity
         try:
@@ -174,8 +174,12 @@ def create_app(port=8767):
             if state["state"]!="finished" or state["kind"]!="solve":raise HTTPException(409,"completed LP required")
             if any(j["state"]=="running" for j in manager.jobs.values()):raise HTTPException(409,"compute worker busy")
             body=await payload(request)
-            return await asyncio.to_thread(rhs_sensitivity,manager.jobs[id]["model"],state["result"],body["row"],body["side"],body["delta"])
+            original=state["result"]
+            if original["claim"]!="numerically_certified_global" or not original.get("certificate") or original["certificate"].get("kind")!="lp_dual":raise ValueError("verified LP dual required")
+            req=SolveRequest(method_id="highs-lp",tolerances=SolveRequest.model_validate(original["request"]).tolerances)
+            return {"id":manager.submit(manager.jobs[id]["model"],req,"sensitivity",{"original_result":original,"row":body["row"],"side":body["side"],"delta":body["delta"]})}
         except (ValueError,TypeError,StopIteration) as exc:raise HTTPException(422,str(exc))
+        except RuntimeError as exc:raise HTTPException(409,str(exc))
         except KeyError:raise HTTPException(404)
     @app.get("/api/v1/jobs/{id}/publication")
     def publication(id:str):

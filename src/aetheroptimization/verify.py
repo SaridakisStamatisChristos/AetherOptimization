@@ -1,5 +1,9 @@
 """Original-coordinate verifier, independent of provider success flags."""
 import math
+from numbers import Real
+from typing import Literal
+from .model import Frozen,Finite,freeze
+from pydantic import model_validator
 from .evaluation import Evaluator,row_value
 from .model import Tolerances
 
@@ -9,7 +13,9 @@ def verify(model,x,tolerances=None):
         return {"state":"absent","rows":[],"objective_values":None,"max_violation":None}
     residuals=[]
     try:
-        x=tuple(float(v) for v in x)
+        values=tuple(x)
+        if any(isinstance(v,bool) or not isinstance(v,Real) for v in values):raise ValueError("candidate must contain real numeric values")
+        x=tuple(float(v) for v in values)
         if len(x)!=len(model.variables) or not all(math.isfinite(v) for v in x):
             raise ValueError("invalid candidate shape or nonfinite value")
         ev=Evaluator(model)
@@ -45,3 +51,18 @@ def gap(incumbent,bound,sense,tolerance=1e-7):
     if not math.isfinite(delta) or delta < -tolerance*scale:
         return None
     return {"absolute":max(0.,delta),"relative":max(0.,delta)/scale}
+
+class VerificationReport(Frozen):
+    state:Literal["absent","feasible","infeasible","invalid","not_checked"]
+    rows:tuple[dict,...]
+    objective_values:tuple[Finite,...]|None
+    max_violation:Finite|None
+    error:str|None=None
+    @model_validator(mode="after")
+    def immutable_rows(self):
+        object.__setattr__(self,"rows",freeze(self.rows))
+        return self
+
+def verify_report(model,x,tolerances=None):
+    """Typed immutable original-coordinate report; legacy verify_result remains mapping-compatible."""
+    return VerificationReport.model_validate(verify(model,x,tolerances))

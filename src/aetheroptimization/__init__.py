@@ -9,3 +9,6 @@ __all__ = ["SolveResult", "ProblemSpec", "SolveRequest", "Tolerances", "verify_r
 from .interchange import import_csr,export_csr
 from .audit import derivative_audit
 __all__ += ["import_csr","export_csr","derivative_audit"]
+
+from .verify import VerificationReport,verify_report
+__all__ += ["VerificationReport","verify_report"]

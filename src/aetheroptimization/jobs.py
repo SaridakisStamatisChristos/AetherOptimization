@@ -36,6 +36,9 @@ def _worker(model,request,kind,options,path):
             elif kind=="pareto":r=pareto(p,request=req,**options)
             elif kind=="sweep":r=sweep(p,request=req,**options)
             elif kind=="compare":r=compare(p,request=req,**options)
+            elif kind=="sensitivity":
+                from .sensitivity import rhs_sensitivity
+                r=rhs_sensitivity(p,options["original_result"],options["row"],options["side"],options["delta"],request=req)
             else:raise ValueError("unknown job kind")
         json_write(path,{"result":r})
     except Exception as exc:
@@ -53,7 +56,7 @@ class JobManager:
             if len(self.jobs)>=64:raise RuntimeError("session job limit; restart local session")
             options=dict(options or {})
             wall=req.time_seconds
-            if kind!="solve":
+            if kind in ("compare","sweep","pareto"):
                 values=options.get("methods") if kind=="compare" else options.get("values") if kind=="sweep" else (options.get("weights") if options.get("weights") is not None else options.get("epsilons"))
                 if not isinstance(values,(list,tuple)) or not values:raise ValueError("experiment requires nonempty configurations")
                 n=len(values)

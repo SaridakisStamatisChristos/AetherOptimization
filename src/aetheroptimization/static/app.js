@@ -60,6 +60,7 @@ async function poll(){
   if(s.state==="running"){setTimeout(()=>poll().catch(fail),300);return}
   job=null;$("cancel").disabled=true;
   message(s.state+(edited?" — historical model":""));
+  if(s.kind==="sensitivity"){$("sensitivityresult").textContent=JSON.stringify(s.result??{error:s.error,state:s.state},null,2);return}
   if(s.state!=="finished"){$("errors").textContent=s.error||s.state;if(!s.result)return}
   run=s.result;history.push({id:current,kind:s.kind,run});const entry=document.createElement("option");entry.value=current;entry.textContent=s.kind+" · "+current; $("history").append(entry);$("history").value=current;$("download").disabled=false;
   if(s.kind!=="solve"){$("experiment").textContent=JSON.stringify(run,null,2);experimentView(run);showSummary(null,runModels.get(current),edited);$("summarytermination").textContent=s.state+" experiment";return}
@@ -238,4 +239,4 @@ function showSummary(result,sourceModel,historical){
  makeTable("residualtable",["Constraint","Side","Activity","Limit","Violation","Tolerance","State"],(result?.feasibility?.rows??[]).map(r=>[r.id,r.side,r.value,r.limit,r.violation,r.tolerance,r.passed?"Pass":"Violation"]));
 }
 bind("exportdata",async()=>{if(!current||!run?.trace)throw Error("Select a scalar run");download("plot-data.json",JSON.stringify(await api("/jobs/"+current+"/data?"+plotQuery("svg")),null,2))});
-bind("sensitivity",async()=>{if(!current||job)throw Error("Select a completed LP");$("sensitivityresult").textContent=JSON.stringify(await api("/jobs/"+current+"/sensitivity",{row:$("sensitivityrow").value,side:$("sensitivityside").value,delta:Number($("sensitivitydelta").value)}),null,2)});
+bind("sensitivity",async()=>{if(!current||job)throw Error("Select a completed LP");const x=await api("/jobs/"+current+"/sensitivity",{row:$("sensitivityrow").value,side:$("sensitivityside").value,delta:Number($("sensitivitydelta").value)});job=x.id;$("cancel").disabled=false;message("Running sensitivity");await poll()});
