@@ -68,7 +68,7 @@ def compare(p,methods,request=None,*,total_evaluations=None,total_seconds=None):
         if remaining<=0:not_started.append({"index":i,"method":m,"reason":"experiment_time_limit"});continue
         q=SolveRequest.model_validate(dict(req.model_dump(mode="json"),method_id=m,seed=child_seed(seed,[i,m]),max_evaluations=allocated,time_seconds=min(req.time_seconds,remaining)))
         runs.append(solve(p,q))
-    return {"kind":"compare","model_hash":p.model_hash,"runs":runs,"not_started":not_started,"seed":seed,"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
+    return {"kind":"compare","model_hash":p.model_hash,"model":p.model_dump(mode="json"),"runs":runs,"not_started":not_started,"seed":seed,"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
 
 def parameter_model(p,parameter,value):
     if parameter not in p.parameters or not math.isfinite(value):raise ValueError("unknown or invalid parameter")
@@ -200,7 +200,7 @@ def pareto(p,weights=None,scales=None,epsilons=None,request=None,*,total_evaluat
         r=solve(q,child)
         count=r["counts"].get("objective");charged+=child.max_evaluations if count is None else count
         report=verify(p,r["candidate"]["x"],req.tolerances) if r["candidate_state"]=="feasible" else verify(p,None)
-        points.append({"configuration":config,"model_hash":q.model_hash,"state":"executed","seed":child_seed_value,"result":r,"original_feasibility":report})
+        points.append({"configuration":config,"model_hash":q.model_hash,"model":q.model_dump(mode="json"),"state":"executed","seed":child_seed_value,"result":r,"original_feasibility":report})
     feasible=[i for i,v in enumerate(points) if v["original_feasibility"]["state"]=="feasible"]
     indices=nondominated([points[i]["original_feasibility"]["objective_values"] for i in feasible],[a.sense,b.sense])
     duplicates={}

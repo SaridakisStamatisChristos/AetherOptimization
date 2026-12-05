@@ -8,7 +8,7 @@ from .model import ProblemSpec,SolveRequest,canonical_bytes
 from .solver import solve,capabilities
 from .experiments import compare,sweep,sweep_grid,pareto
 from .gallery import examples,load_example
-from .project import save_run,load_run,export_exchange,json_write
+from .project import save_run,load_run,export_exchange,import_exchange,json_write,_checked_model_run
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="aetheropt")
@@ -29,14 +29,26 @@ def main(argv=None):
             q.add_argument("--scales")
     audit=sub.add_parser("audit");audit.add_argument("model");audit.add_argument("--point",required=True)
     pub=sub.add_parser("publish");pub.add_argument("run");pub.add_argument("--output",required=True)
-    e=sub.add_parser("exchange");e.add_argument("action",choices=["export"]);e.add_argument("run");e.add_argument("--output",required=True)
+    e=sub.add_parser("exchange");e.add_argument("action",choices=["export","import"]);e.add_argument("run");e.add_argument("--output",required=True)
     s=sub.add_parser("serve");s.add_argument("--host",choices=["127.0.0.1"],default="127.0.0.1");s.add_argument("--port",type=int,default=8767)
     for cmd in ("render","animate"):
-        r=sub.add_parser(cmd);r.add_argument("run");r.add_argument("--output",required=True)
+        r=sub.add_parser(cmd);r.add_argument("run");r.add_argument("--output",required=True);r.add_argument("--child",type=int,default=0)
         if cmd=="render":r.add_argument("--plot",choices=["convergence","feasible-region","landscape","solution"],default="convergence");r.add_argument("--format",choices=["svg","png"],default="svg")
         if cmd=="render":r.add_argument("--axes");r.add_argument("--fixed")
         else:r.add_argument("--fps",type=int,default=30);r.add_argument("--duration",type=float,default=6)
     a=parser.parse_args(argv)
+    def selected_run(path,index):
+        if Path(path).is_dir():return load_run(path)
+        from .model import strict_loads
+        if index<0:raise ValueError("child index must be nonnegative")
+        packet=strict_loads(Path(path).read_bytes())
+        kind=packet.get("kind")
+        if kind=="compare":model=packet["model"];result=packet["runs"][index]
+        elif kind=="sweep":entry=packet["runs"][index];model=entry["model"];result=entry["result"]
+        elif kind=="pareto":entry=packet["points"][index];model=entry["model"];result=entry["result"]
+        else:raise ValueError("expected run directory or experiment JSON")
+        if result is None:raise ValueError("selected child has no recorded result")
+        return _checked_model_run(ProblemSpec.model_validate(model),result)
     def emit(x):print(canonical_bytes(x).decode())
     try:
         if a.command=="doctor":
@@ -53,7 +65,7 @@ def main(argv=None):
             uvicorn.run(create_app(a.port),host=a.host,port=a.port);return 0
         if a.command in ("render","animate"):
             from .render import render,animate
-            p,r=load_run(a.run);emit(render(p,r,a.output,a.plot,a.format,axes=a.axes.split(",") if a.axes else None,fixed=json.loads(a.fixed) if a.fixed else None) if a.command=="render" else animate(p,r,a.output,a.fps,a.duration));return 0
+            p,r=selected_run(a.run,a.child);emit(render(p,r,a.output,a.plot,a.format,axes=a.axes.split(",") if a.axes else None,fixed=json.loads(a.fixed) if a.fixed else None) if a.command=="render" else animate(p,r,a.output,a.fps,a.duration));return 0
         if a.command=="audit":
             from .audit import derivative_audit
             emit(derivative_audit(ProblemSpec.load(a.model),json.loads(a.point)));return 0
@@ -61,7 +73,11 @@ def main(argv=None):
             from .publication import publication_data
             p,r=load_run(a.run);emit(publication_data(p,r,a.output));return 0
         if a.command=="exchange":
-            p,r=load_run(a.run);emit(export_exchange(a.output,p,r));return 0
+            if a.action=="import":
+                p,r=import_exchange(a.run);emit(save_run(a.output,p,r))
+            else:
+                p,r=load_run(a.run);emit(export_exchange(a.output,p,r))
+            return 0
         if a.command=="replay":
             p,old=load_run(a.model);req=SolveRequest.model_validate(old["request"])
         else:
@@ -90,7 +106,7 @@ def main(argv=None):
         else:
             r=pareto(p,epsilons=[float(x) for x in a.epsilons.split(",")] if a.epsilons else None,weights=json.loads(a.weights) if a.weights else None,scales=json.loads(a.scales) if a.scales else None,request=req,**budget)
         json_write(a.output,r);emit(r);return 0
-    except (ValueError,TypeError,KeyError) as exc:
+    except (ValueError,TypeError,KeyError,IndexError) as exc:
         print(str(exc),file=sys.stderr);return 2
     except (OSError,ImportError) as exc:
         print(str(exc),file=sys.stderr);return 6
