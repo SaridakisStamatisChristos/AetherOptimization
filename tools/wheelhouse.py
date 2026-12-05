@@ -36,15 +36,20 @@ def inspect(wheel,notices=None):
         return dict(name=m["Name"],version=m["Version"],license_expression=m.get("License-Expression"),license=m.get("License"),license_classifiers=[v for v in m.get_all("Classifier",[]) if v.startswith("License ::")],license_files=licenses,bundled_native_or_font_files=bundled,notice_copies=extracted,project_urls=m.get_all("Project-URL",[]),filename=wheel.name,sha256=sha(wheel))
 def environment():return dict(platform=platform.system(),machine=platform.machine(),python=".".join(map(str,sys.version_info[:2])))
 def prepare(root):
+    if platform.machine().lower() not in ("amd64","x86_64"):raise ValueError("qualified wheels require x86-64")
+    target={"Linux":"linux","Windows":"win"}.get(platform.system())
+    if target is None:raise ValueError("no qualified platform lock")
+    lock_path=ROOT/"locks"/(target+str(sys.version_info.major)+str(sys.version_info.minor)+".txt")
+    if not lock_path.is_file():raise ValueError("no qualified Python ABI lock")
     root.mkdir(parents=True,exist_ok=False)
-    subprocess.run([sys.executable,"-m","pip","download","--only-binary=:all:","--dest",str(root),"-r",str(ROOT/"requirements-runtime.txt")],check=True)
+    subprocess.run([sys.executable,"-m","pip","download","--only-binary=:all:","--require-hashes","--dest",str(root),"-r",str(lock_path)],check=True)
     subprocess.run([sys.executable,"-m","pip","wheel","--no-deps","--wheel-dir",str(root),str(ROOT)],check=True)
     packages=[inspect(p,root/"notices") for p in sorted(root.glob("*.whl"))]
     names=[p["name"].lower().replace("_","-") for p in packages]
     if len(set(names))!=len(names) or "aetheroptimization" not in names:raise ValueError("ambiguous or missing application wheel")
     lock="".join(p["name"]+"=="+p["version"]+" --hash=sha256:"+p["sha256"]+"\n" for p in packages)
     (root/"requirements.lock").write_text(lock,encoding="utf-8")
-    manifest=dict(schema="aether.wheelhouse/v1",environment=environment(),packages=packages,lock_sha256=sha(root/"requirements.lock"))
+    manifest=dict(schema="aether.wheelhouse/v1",environment=environment(),packages=packages,lock_sha256=sha(root/"requirements.lock"),source_runtime_lock=lock_path.name,source_runtime_lock_sha256=sha(lock_path))
     (root/"manifest.json").write_text(json.dumps(manifest,indent=2,ensure_ascii=False),encoding="utf-8")
     # SPDX-style inventory with observed package metadata, not a legal clearance.
     sbom={"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[{"type":"library","name":p["name"],"version":p["version"],"hashes":[{"alg":"SHA-256","content":p["sha256"]}],"properties":[{"name":"aether:license-disposition","value":"review-required"},{"name":"aether:wheel","value":p["filename"]}]} for p in packages]}
