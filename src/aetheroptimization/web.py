@@ -132,6 +132,14 @@ def create_app(port=8767):
             return Response(raw,media_type="image/svg+xml" if format=="svg" else "image/png")
         except KeyError:raise HTTPException(404)
         except ValueError as exc:raise HTTPException(422,str(exc))
+    @app.post("/api/v1/models/relax")
+    async def model_relax(request:Request):
+        from .experiments import relax
+        try:
+            p=ProblemSpec.model_validate(await payload(request))
+            if len(p.objectives)!=1 or p.objectives[0].kind!="linear" or p.nonlinear_rows:raise ValueError("linear scalar relaxation required")
+            return relax(p).model_dump(mode="json")
+        except ValueError as exc:raise HTTPException(422,str(exc))
     @app.post("/api/v1/tables/preview")
     async def table_preview(request:Request):
         from .tables import import_table
