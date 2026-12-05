@@ -76,7 +76,7 @@ def solve(problem,request=None,*,on_event=None):
         problem=ProblemSpec.model_validate(problem)
     p=problem.snapshot()
     req=request or SolveRequest()
-    if not isinstance(req,SolveRequest): req=SolveRequest.model_validate(req)
+    req=SolveRequest.model_validate(req.model_dump(mode="json") if isinstance(req,SolveRequest) else req)
     start=time.monotonic(); method=auto(p) if req.method_id=="auto" else req.method_id
     seed=req.seed if req.seed is not None else (secrets.randbits(64) if method in ("multistart","differential-evolution") else None)
     if seed!=req.seed: req=req.model_copy(update={"seed":seed})

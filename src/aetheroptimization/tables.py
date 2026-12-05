@@ -72,13 +72,19 @@ def import_table(raw,id=None,title=None):
         else:raise ValueError("unknown record type")
     if objective is None or not variables or (v2 and meta is None):raise ValueError("missing model, objective or variables")
     index={v["id"]:i for i,v in enumerate(variables)}
+    sparse_entries={}
+    if v2:
+        for (owner,key,var),value in coeff.items():
+            if owner=="row" and encodings.get(key)=="sparse":
+                if var not in index:raise ValueError("unknown sparse variable")
+                sparse_entries.setdefault(key,[]).append((index[var],var,value))
+    if sum(len(variables) for r in rows if encodings[r["id"]]=="dense")>2000000:raise ValueError("matrix resource limit")
     for owner,r in [("objective",objective)]+[("row",r) for r in rows]:
         k=r["id"]
         if owner=="row" and encodings[k]=="sparse":
             values=[]
-            for var,i in index.items():
-                key=(owner,k,var)
-                if key in coeff:values.append((i,coeff.pop(key)))
+            for i,var,value in sorted(sparse_entries.get(k,[])):
+                coeff.pop((owner,k,var));values.append((i,value))
             r["coefficients"]={"indices":[i for i,_ in values],"data":[v for _,v in values]}
         else:
             keys=[(owner,k,v["id"]) if v2 else (k,v["id"]) for v in variables]

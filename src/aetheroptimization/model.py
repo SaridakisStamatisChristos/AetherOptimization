@@ -228,7 +228,7 @@ class SolveRequest(Frozen):
     max_evaluations: int = Field(default=10000, gt=0, le=1000000)
     max_iterations: int = Field(default=1000, gt=0, le=1000000)
     max_constraint_evaluations: int = Field(default=1000000, gt=0, le=1000000)
-    options: dict[str, int | float] = Field(default_factory=dict)
+    options: dict[str, Annotated[int, Field(strict=True)] | Finite] = Field(default_factory=dict)
     time_seconds: Positive = Field(default=30., le=3600.)
     max_trace_rows: int = Field(default=10000, ge=3, le=100000)
     tolerances: Tolerances = Field(default_factory=Tolerances)
