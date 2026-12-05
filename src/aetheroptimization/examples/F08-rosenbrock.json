@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "id": "F08-rosenbrock",
+  "revision": 1,
+  "title": "F08-rosenbrock",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": null,
+      "upper": null,
+      "initial": -1.2
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "continuous",
+      "lower": null,
+      "upper": null,
+      "initial": 1
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "expression",
+      "expression": "100*(x1-x0**2)**2+(1-x0)**2"
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  },
+  "nonlinear_rows": []
+}

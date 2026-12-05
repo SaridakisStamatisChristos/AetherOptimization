@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "id": "F03-infeasible",
+  "revision": 1,
+  "title": "F03-infeasible",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": null,
+      "upper": null
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "linear",
+      "coefficients": [
+        1
+      ],
+      "constant": 0
+    }
+  ],
+  "linear_rows": [
+    {
+      "id": "r0",
+      "coefficients": [
+        1
+      ],
+      "lower": null,
+      "upper": 0
+    },
+    {
+      "id": "r1",
+      "coefficients": [
+        -1
+      ],
+      "lower": null,
+      "upper": -1
+    }
+  ],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}

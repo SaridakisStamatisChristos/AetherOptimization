@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "id": "F13-rastrigin",
+  "revision": 1,
+  "title": "F13-rastrigin",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": -5.12,
+      "upper": 5.12
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "continuous",
+      "lower": -5.12,
+      "upper": 5.12
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "expression",
+      "expression": "20+x0**2+x1**2-10*cos(6.283185307179586*x0)-10*cos(6.283185307179586*x1)"
+    }
+  ],
+  "linear_rows": [],
+  "metadata": {
+    "origin": "synthetic-example"
+  },
+  "nonlinear_rows": []
+}

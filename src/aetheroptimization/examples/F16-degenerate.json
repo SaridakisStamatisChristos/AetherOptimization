@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "id": "F16-degenerate",
+  "revision": 1,
+  "title": "F16-degenerate",
+  "variables": [
+    {
+      "id": "x0",
+      "name": "x0",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null
+    },
+    {
+      "id": "x1",
+      "name": "x1",
+      "kind": "continuous",
+      "lower": 0,
+      "upper": null
+    }
+  ],
+  "objectives": [
+    {
+      "id": "f",
+      "sense": "min",
+      "kind": "linear",
+      "coefficients": [
+        1,
+        1
+      ],
+      "constant": 0
+    }
+  ],
+  "linear_rows": [
+    {
+      "id": "r0",
+      "coefficients": [
+        1,
+        1
+      ],
+      "lower": 1,
+      "upper": 1
+    }
+  ],
+  "metadata": {
+    "origin": "synthetic-example"
+  }
+}
