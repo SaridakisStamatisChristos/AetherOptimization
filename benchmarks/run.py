@@ -64,13 +64,13 @@ def main():
     if a.repetitions<5:raise ValueError("at least five measured repetitions")
     a.output.mkdir(parents=True,exist_ok=False);rows=[]
     with threadpool_limits(limits=1):
-        p=sparse_case(100 if a.small else 10000);q=SolveRequest(method_id="highs-lp",time_seconds=15)
+        p=sparse_case(100 if a.small else 10000);q=SolveRequest(method_id="highs-lp",time_seconds=15,max_iterations=2*len(p.variables))
         expected=len(p.variables)//2
         measure("sparse-lp-sdk",lambda:solve(p,q),check_solve(expected),a.repetitions,rows)
         def direct():
             A,b,E,e,_,_=split_rows(p)
             return optimize.linprog(np.asarray(p.objectives[0].coefficients),A_ub=A,b_ub=b,bounds=[v.bounds for v in p.variables],method="highs",options={"time_limit":q.time_seconds,"maxiter":q.max_iterations})
-        measure("sparse-lp-direct-scipy-with-canonicalization",direct,lambda r:(r.success and abs(r.fun-expected)<1e-6,dict(status=int(r.status),objective=float(r.fun) if r.fun is not None else None)),a.repetitions,rows)
+        measure("sparse-lp-direct-scipy-with-canonicalization",direct,lambda r:(r.success and abs(r.fun-expected)<1e-6,dict(status=int(r.status),message=str(r.message),iterations=int(r.nit),objective=float(r.fun) if r.fun is not None else None,iteration_budget=q.max_iterations,time_budget=q.time_seconds)),a.repetitions,rows)
         p,k=knapsack();measure("binary-knapsack-sdk",lambda:solve(p,SolveRequest(method_id="highs-milp",time_seconds=10,max_iterations=100000)),check_solve(k),a.repetitions,rows)
         p=load_example("F08-rosenbrock");measure("rosenbrock-sdk",lambda:solve(p,SolveRequest(method_id="bfgs")),check_solve(0,1e-8),a.repetitions,rows)
         p=load_example("F13-rastrigin");measure("rastrigin-seed42",lambda:solve(p,SolveRequest(method_id="differential-evolution",seed=42,max_evaluations=4000,max_iterations=199)),lambda r:(r["candidate_state"]=="feasible" and r["candidate"]["objective_values"][0]<=1 and r["counts"]["objective"]<=4000,dict(counts=r["counts"],candidate=r["candidate"],termination=r["termination"])),a.repetitions,rows)
@@ -87,5 +87,7 @@ def main():
     with (a.output/"benchmark.csv").open("w",newline="",encoding="utf-8") as f:
         w=csv.DictWriter(f,fieldnames=list(summaries[0]));w.writeheader();w.writerows(summaries)
     print(json.dumps(summaries,indent=2))
+    for row in rows:
+        if not row["correct"]:print(json.dumps(row,allow_nan=False))
     if any(not r["correct"] for r in rows):raise SystemExit(1)
 if __name__=="__main__":main()
