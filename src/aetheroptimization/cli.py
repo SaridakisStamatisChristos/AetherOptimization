@@ -20,6 +20,7 @@ def main(argv=None):
         if cmd=="compare":q.add_argument("--methods",required=True)
         if cmd=="sweep":q.add_argument("--parameter",required=True);q.add_argument("--values",required=True)
         if cmd=="pareto":q.add_argument("--epsilons",required=True)
+    pub=sub.add_parser("publish");pub.add_argument("run");pub.add_argument("--output",required=True)
     e=sub.add_parser("exchange");e.add_argument("action",choices=["export"]);e.add_argument("run");e.add_argument("--output",required=True)
     s=sub.add_parser("serve");s.add_argument("--host",choices=["127.0.0.1"],default="127.0.0.1");s.add_argument("--port",type=int,default=8767)
     for cmd in ("render","animate"):
@@ -44,6 +45,9 @@ def main(argv=None):
         if a.command in ("render","animate"):
             from .render import render,animate
             p,r=load_run(a.run);emit(render(p,r,a.output,a.plot,a.format) if a.command=="render" else animate(p,r,a.output,a.fps,a.duration));return 0
+        if a.command=="publish":
+            from .publication import publication_data
+            p,r=load_run(a.run);emit(publication_data(p,r,a.output));return 0
         if a.command=="exchange":
             p,r=load_run(a.run);emit(export_exchange(a.output,p,r));return 0
         if a.command=="replay":

@@ -3,6 +3,8 @@ from itertools import product
 from fractions import Fraction
 import hashlib
 import math
+import secrets
+import time
 from .model import ProblemSpec,SolveRequest,canonical_bytes,SparseRow
 from .solver import solve
 from .verify import verify,gap
@@ -48,14 +50,24 @@ def enumerate_discrete(p,cap=100000):
 
 def child_seed(seed,key):return int.from_bytes(hashlib.sha256(canonical_bytes([seed,key])).digest()[:8],"big")
 
-def compare(p,methods,request=None):
+def _allocation(req,n,total_evaluations,total_seconds):
+    evaluations=req.max_evaluations*n if total_evaluations is None else total_evaluations
+    seconds=req.time_seconds*n if total_seconds is None else total_seconds
+    if type(evaluations) is not int or evaluations<n or not math.isfinite(seconds) or seconds<=0:raise ValueError("invalid experiment budget")
+    return min(req.max_evaluations,evaluations//n),float(seconds),evaluations
+
+def compare(p,methods,request=None,*,total_evaluations=None,total_seconds=None):
     req=request or SolveRequest()
     if not methods or len(methods)>32:raise ValueError("method count limit")
-    runs=[]
+    allocated,seconds,total=_allocation(req,len(methods),total_evaluations,total_seconds)
+    seed=req.seed if req.seed is not None else secrets.randbits(64)
+    start=time.monotonic();runs=[];not_started=[]
     for i,m in enumerate(methods):
-        q=req.model_copy(update={"method_id":m,"seed":child_seed(req.seed,[i,m]) if req.seed is not None else None})
+        remaining=seconds-(time.monotonic()-start)
+        if remaining<=0:not_started.append({"index":i,"method":m,"reason":"experiment_time_limit"});continue
+        q=req.model_copy(update={"method_id":m,"seed":child_seed(seed,[i,m]),"max_evaluations":allocated,"time_seconds":min(req.time_seconds,remaining)})
         runs.append(solve(p,q))
-    return {"kind":"compare","model_hash":p.model_hash,"runs":runs}
+    return {"kind":"compare","model_hash":p.model_hash,"runs":runs,"not_started":not_started,"seed":seed,"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
 
 def parameter_model(p,parameter,value):
     if parameter not in p.parameters or not math.isfinite(value):raise ValueError("unknown or invalid parameter")
@@ -73,15 +85,57 @@ def parameter_model(p,parameter,value):
             else:raise ValueError("unsupported parameter binding")
     return derive(p,edit,"parameter-substitution")
 
-def sweep(p,parameter,values,request=None):
-    req=request or SolveRequest();values=list(values)
-    if not values or len(values)>1000:raise ValueError("sweep size")
-    runs=[]
-    for i,value in enumerate(values):
-        q=parameter_model(p,parameter,float(value))
-        r=solve(q,req.model_copy(update={"seed":child_seed(req.seed,i) if req.seed is not None else None}))
-        runs.append({"coordinate":value,"model":q.model_dump(mode="json"),"result":r})
-    return {"kind":"sweep","parent_hash":p.model_hash,"parameter":parameter,"runs":runs,"feasible_count":sum(x["result"]["candidate_state"]=="feasible" for x in runs)}
+def sweep(p,parameter,values,request=None,**options):
+    r=sweep_grid(p,{parameter:list(values)},request,**options)
+    r["parameter"]=parameter
+    for child in r["runs"]:child["coordinate"]=child["coordinates"][parameter]
+    return r
+
+def sweep_grid(p,axes,request=None,*,total_evaluations=None,total_seconds=None,resume=None):
+    """Ordered one/two-dimensional grid, allocated per-child budgets and explicit resume."""
+    from .result import ResultContract
+    req=request or SolveRequest()
+    if not 1<=len(axes)<=2 or any(k not in p.parameters for k in axes):raise ValueError("one or two declared parameter axes required")
+    names=list(axes);values=[list(axes[k]) for k in names]
+    size=math.prod(map(len,values))
+    if not 1<=size<=1000 or any(not all(math.isfinite(float(x)) for x in v) for v in values):raise ValueError("invalid sweep grid")
+    allocated,seconds,total=_allocation(req,size,total_evaluations,total_seconds)
+    seed=req.seed if req.seed is not None else (resume.get("seed") if resume is not None else secrets.randbits(64))
+    if type(seed) is not int or not 0<=seed<2**64:raise ValueError("invalid experiment seed")
+    identity={"parent_hash":p.model_hash,"axes":[[k,v] for k,v in zip(names,values)],"request":req.model_dump(mode="json"),"seed":seed,"total_evaluations":total,"total_seconds":seconds}
+    experiment_hash=hashlib.sha256(canonical_bytes(identity)).hexdigest()
+    prior={}
+    if resume is not None:
+        if resume.get("experiment_hash")!=experiment_hash:raise ValueError("resume experiment identity mismatch")
+        prior={x["index"]:x for x in resume.get("runs",[])}
+    start=time.monotonic();runs=[]
+    for i,coords in enumerate(product(*values)):
+        coordinates=dict(zip(names,coords));q=p
+        for name,value in coordinates.items():q=parameter_model(q,name,float(value))
+        previous=prior.get(i)
+        if previous is not None and previous.get("result") is not None:
+            old=previous["result"];manifest=previous.get("manifest_sha256")
+            expected=hashlib.sha256(canonical_bytes({"model":previous["model"],"result":old})).hexdigest()
+            if manifest!=expected or old.get("model_hash")!=q.model_hash:raise ValueError("resume child identity/hash mismatch")
+            ResultContract.model_validate(old)
+            if old["termination"]=="completed" and old["candidate_state"]=="feasible":
+                v=verify(q,old["candidate"]["x"],SolveRequest.model_validate(old["request"]).tolerances)
+                if v["state"]!="feasible" or v["objective_values"]!=old["candidate"]["objective_values"]:raise ValueError("resume candidate invalid")
+                runs.append(dict(previous,reused=True));continue
+        remaining=seconds-(time.monotonic()-start)
+        if remaining<=0:
+            runs.append({"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":None,"state":"not_started_budget"});continue
+        child=req.model_copy(update={"seed":child_seed(seed,["sweep",i,coordinates]),"max_evaluations":allocated,"time_seconds":min(req.time_seconds,remaining)})
+        r=solve(q,child)
+        record={"index":i,"coordinates":coordinates,"model":q.model_dump(mode="json"),"result":r,"state":"executed","reused":False}
+        record["manifest_sha256"]=hashlib.sha256(canonical_bytes({"model":record["model"],"result":r})).hexdigest()
+        if previous is not None:record["previous_attempts"]=[*previous.get("previous_attempts",[]),{k:v for k,v in previous.items() if k!="previous_attempts"}]
+        runs.append(record)
+    status={}
+    for x in runs:
+        k=x["result"]["termination"] if x.get("result") is not None else x["state"]
+        status[k]=status.get(k,0)+1
+    return {"kind":"sweep","parent_hash":p.model_hash,"experiment_hash":experiment_hash,"seed":seed,"axes":identity["axes"],"runs":runs,"status_histogram":status,"feasible_count":sum(x.get("result") is not None and x["result"]["candidate_state"]=="feasible" for x in runs),"budget":{"allocated_per_run":allocated,"total_evaluations":total,"total_seconds":seconds,"actual_seconds":time.monotonic()-start,"native_evaluation_counts":"unavailable; fixed allocation, not zero"}}
 
 def nondominated(points,senses):
     normalized=[]
@@ -120,4 +174,4 @@ def pareto(p,weights=None,scales=None,epsilons=None,request=None):
         points.append({"configuration":config,"result":r,"original_feasibility":report})
     feasible=[i for i,v in enumerate(points) if v["original_feasibility"]["state"]=="feasible"]
     indices=nondominated([points[i]["original_feasibility"]["objective_values"] for i in feasible],[a.sense,b.sense])
-    return {"kind":"pareto","model_hash":p.model_hash,"points":points,"nondominated":[feasible[i] for i in indices],"limitations":"Nondominated among observed feasible candidates only; not global coverage."}
+    return {"kind":"pareto","model_hash":p.model_hash,"points":points,"nondominated":[feasible[i] for i in indices],"normalization_scales":scales,"objective_senses":[a.sense,b.sense],"limitations":"Nondominated among observed feasible candidates only; not global coverage."}

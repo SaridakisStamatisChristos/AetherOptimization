@@ -27,7 +27,7 @@ def lp_dual(model,x,result,t):
         g=gap(sign*primal,sign*dual,o.sense,t.gap)
         sn=float(np.max(np.abs(station),initial=0)); cn=float(np.max(np.abs(comp),initial=0))
         ok=math.isfinite(sn) and math.isfinite(cn) and sn<=t.stationarity and cn<=t.stationarity and g is not None and g["relative"]<=t.gap
-        return dict(kind="lp_dual",verified=bool(ok),source="HiGHS marginals, checked independently",stationarity=sn,complementarity=cn,primal=sign*primal,dual=sign*dual,gap=g,inequalities=[dict(row=k[0],side=k[1],multiplier=float(v)) for k,v in zip(um,lam)],equalities=[dict(row=k,multiplier=float(v)) for k,v in zip(em,nu)],lower=ml.tolist(),upper=mu.tolist(),limitations="Numerical certificate at stated tolerances; not an exact arithmetic proof. RHS sensitivity is local.")
+        return dict(kind="lp_dual",verified=bool(ok),source="HiGHS marginals, checked independently",stationarity=sn if math.isfinite(sn) else None,complementarity=cn if math.isfinite(cn) else None,primal=sign*primal if math.isfinite(primal) else None,dual=sign*dual if math.isfinite(dual) else None,gap=g,inequalities=[dict(row=k[0],side=k[1],multiplier=float(v)) for k,v in zip(um,lam)],equalities=[dict(row=k,multiplier=float(v)) for k,v in zip(em,nu)],lower=ml.tolist(),upper=mu.tolist(),limitations="Numerical certificate at stated tolerances; not an exact arithmetic proof. RHS sensitivity is local.")
     except (AttributeError,TypeError,ValueError,ArithmeticError) as exc:
         return dict(kind="lp_dual",verified=False,reason=str(exc))
 
@@ -55,7 +55,7 @@ def qp_certificate(model,x,t):
     lam=np.zeros(len(h)); lam[active]=w[:k]; nu=w[k:]
     station=float(np.max(np.abs(grad+G.T@lam+E.T@nu),initial=0))
     comp=float(np.max(np.abs(lam*(G@x-h)),initial=0))
-    out=dict(kind="qp_kkt",source="active-set multiplier recovery and original-coordinate check",verified=False,min_eigenvalue=float(eigen[0]),stationarity=station,complementarity=comp,inequality_multipliers=lam.tolist(),equality_multipliers=nu.tolist(),limitations="No global claim for ambiguous PSD, missing or invalid duality evidence.")
+    out=dict(kind="qp_kkt",source="active-set multiplier recovery and original-coordinate check",verified=False,min_eigenvalue=float(eigen[0]),stationarity=station if math.isfinite(station) else None,complementarity=comp if math.isfinite(comp) else None,inequality_multipliers=lam.tolist(),equality_multipliers=nu.tolist(),limitations="No global claim for ambiguous PSD, missing or invalid duality evidence.")
     if eigen[0]<=max(1.,float(np.max(np.abs(eigen))))*1e-12 or np.any(lam<0):
         return out
     # Positive definite Lagrangian has a finite unconstrained minimum.
@@ -63,5 +63,5 @@ def qp_certificate(model,x,t):
     dual=float(c0-h@lam-e@nu-0.5*d@np.linalg.solve(Q,d))
     primal=float(0.5*x@Q@x+c@x+c0)
     g=gap(sign*primal,sign*dual,o.sense,t.gap)
-    out.update(dual=sign*dual,gap=g,verified=bool(g is not None and g["relative"]<=t.gap and station<=t.stationarity and comp<=t.stationarity))
+    out.update(dual=sign*dual if math.isfinite(dual) else None,gap=g,verified=bool(g is not None and g["relative"]<=t.gap and station<=t.stationarity and comp<=t.stationarity))
     return out
