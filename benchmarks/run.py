@@ -56,7 +56,7 @@ def measure(name,fn,check,reps,rows):
 def check_solve(expected,tol=1e-7):
     def check(r):
         value=r["candidate"]["objective_values"][0] if r["candidate_state"]=="feasible" else None
-        return value is not None and abs(value-expected)<=tol*max(1,abs(expected)),dict(objective=value,termination=r["termination"],claim=r["claim"],counts=r["counts"],gap=r["gap"])
+        return value is not None and abs(value-expected)<=tol*max(1,abs(expected)),dict(objective=value,termination=r["termination"],raw_message=r["raw_message"],claim=r["claim"],counts=r["counts"],gap=r["gap"],iteration_budget=r["request"]["max_iterations"],time_budget=r["request"]["time_seconds"])
     return check
 
 def main():

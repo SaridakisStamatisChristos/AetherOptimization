@@ -8,7 +8,11 @@ on:
     paths:
       - 'tests/browser_smoke.py'
       - 'benchmarks/**'
+      - 'tests/test_sparse_iteration_budget.py'
       - '.github/workflows/native-qualification.yml'
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
