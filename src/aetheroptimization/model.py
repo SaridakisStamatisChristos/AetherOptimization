@@ -113,7 +113,11 @@ def strict_loads(raw):
         return d
     def invalid(value):
         raise ValueError("nonfinite JSON: " + value)
-    return json.loads(raw, object_pairs_hook=pairs, parse_constant=invalid)
+    def finite_float(value):
+        result=float(value)
+        if not math.isfinite(result):raise ValueError("nonfinite JSON number")
+        return result
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=invalid,parse_float=finite_float)
 
 def canonical_bytes(value):
     def normalize(v):
@@ -137,6 +141,21 @@ class ProblemSpec(Frozen):
     linear_rows: tuple[LinearRow, ...] = Field(default=(), max_length=100000)
     nonlinear_rows: tuple[NonlinearRow, ...] = Field(default=(), max_length=256)
     metadata: dict = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def preflight(cls,raw):
+        if isinstance(raw,dict):
+            rows=raw.get("linear_rows",[])
+            if isinstance(rows,(list,tuple)):
+                entries=0
+                for row in rows:
+                    if not isinstance(row,dict):continue
+                    c=row.get("coefficients",[])
+                    if isinstance(c,dict):c=c.get("data",[])
+                    if isinstance(c,(list,tuple)):entries+=len(c)
+                    if entries>2000000:raise ValueError("matrix resource limit before typed allocation")
+        return raw
 
     @model_validator(mode="after")
     def check(self):
@@ -223,14 +242,14 @@ METHOD_OPTIONS={
 }
 class SolveRequest(Frozen):
     method_id: str = "auto"
-    seed: int | None = Field(default=None, ge=0, lt=2**64)
+    seed: int | None = Field(default=None, ge=0, lt=2**64, strict=True)
     initial_point: tuple[Finite, ...] | None = None
-    max_evaluations: int = Field(default=10000, gt=0, le=1000000)
-    max_iterations: int = Field(default=1000, gt=0, le=1000000)
-    max_constraint_evaluations: int = Field(default=1000000, gt=0, le=1000000)
+    max_evaluations: int = Field(default=10000, gt=0, le=1000000, strict=True)
+    max_iterations: int = Field(default=1000, gt=0, le=1000000, strict=True)
+    max_constraint_evaluations: int = Field(default=1000000, gt=0, le=1000000, strict=True)
     options: dict[str, Annotated[int, Field(strict=True)] | Finite] = Field(default_factory=dict)
     time_seconds: Positive = Field(default=30., le=3600.)
-    max_trace_rows: int = Field(default=10000, ge=3, le=100000)
+    max_trace_rows: int = Field(default=10000, ge=3, le=100000, strict=True)
     tolerances: Tolerances = Field(default_factory=Tolerances)
 
     @model_validator(mode="after")

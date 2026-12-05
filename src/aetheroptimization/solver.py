@@ -151,6 +151,13 @@ def solve(problem,request=None,*,on_event=None):
         if time.monotonic()-start>=req.time_seconds: raise BudgetExceeded("time_limit")
     result=None; rawx=None
     try:
+        if method in ("highs-lp","highs-milp"):
+            magnitude=[abs(v) for v in o.coefficients if v!=0]
+            for row in p.linear_rows:
+                c=row.coefficients
+                magnitude.extend(abs(v) for v in (c.data if hasattr(c,"indices") else c) if v!=0)
+            if magnitude and (max(magnitude)>1e12 or min(magnitude)<1e-9 or max(magnitude)/min(magnitude)>1e12):
+                out["warnings"].append("Coefficient dynamic range / magnitude may be ill-conditioned; numerical certificates are conditional on original-coordinate checks.")
         if method=="highs-lp":
             A,b,E,e,_,_=split_rows(p)
             result=optimize.linprog(s*np.asarray(o.coefficients),A_ub=A if A.shape[0] else None,b_ub=b if len(b) else None,A_eq=E if E.shape[0] else None,b_eq=e if len(e) else None,bounds=[v.bounds for v in p.variables],method="highs",options={"time_limit":req.time_seconds,"maxiter":req.max_iterations})
@@ -243,6 +250,9 @@ def solve(problem,request=None,*,on_event=None):
         out["termination"]="numerical_error";out["raw_message"]=str(exc)
     except Exception as exc:
         out["termination"]="backend_error";out["raw_message"]=type(exc).__name__+": "+str(exc)
+    if out["termination"] in ("infeasible_reported","unbounded_reported","infeasible_or_unbounded") and rawx is not None:
+        out["warnings"].append("Provider returned coordinates with a no-solution status; coordinates suppressed, no candidate inferred.")
+        rawx=None
     if method=="multistart" and "attempts" in out:
         iterations=[a["iterations"] for a in out["attempts"]]
         out["counts"]["iterations"]=sum(iterations) if all(v is not None for v in iterations) else None

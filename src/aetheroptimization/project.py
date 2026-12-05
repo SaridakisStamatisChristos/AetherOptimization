@@ -28,8 +28,7 @@ def json_write(path,data):write_atomic(path,canonical_bytes(data))
 
 def save_run(directory,model,result):
     root=Path(directory);model=model.snapshot()
-    ResultContract.model_validate(result)
-    if result["model_hash"]!=model.model_hash:raise ValueError("run model mismatch")
+    _checked_model_run(model,result)
     root.mkdir(parents=True,exist_ok=False)
     files={"model.json":canonical_bytes(model.model_dump(mode="json")),"result.json":canonical_bytes(result)}
     for name,data in files.items():write_atomic(root/name,data)
@@ -51,7 +50,7 @@ def load_run(directory):
     p=ProblemSpec.model_validate(strict_loads(data["model.json"]));r=strict_loads(data["result.json"])
     ResultContract.model_validate(r)
     if p.model_hash!=manifest["model_hash"] or r["model_hash"]!=p.model_hash or r["run_id"]!=manifest["run_id"]:raise ValueError("run identity mismatch")
-    return p,r
+    return _checked_model_run(p,r)
 
 def export_exchange(directory,model,result):
     root=Path(directory);manifest=save_run(root,model,result)
@@ -72,6 +71,7 @@ def import_exchange(directory):
 def _checked_model_run(model,result):
     ResultContract.model_validate(result)
     if result["model_hash"]!=model.model_hash:raise ValueError("run model mismatch")
+    if digest(canonical_bytes(result["request"]))!=result["request_hash"]:raise ValueError("request digest mismatch")
     if result["candidate_state"]=="feasible":
         from .model import SolveRequest
         t=SolveRequest.model_validate(result["request"]).tolerances
