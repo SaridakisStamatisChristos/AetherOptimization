@@ -9,7 +9,7 @@ import time
 import urllib.request
 from playwright.sync_api import sync_playwright,expect
 
-def objective(page,expected,timeout=35):
+def objective(page,expected,timeout=35,*,atol=1e-8,rtol=0.0):
     deadline=time.monotonic()+timeout
     last=None
     while time.monotonic()<deadline:
@@ -17,7 +17,7 @@ def objective(page,expected,timeout=35):
         try:
             last=json.loads(raw or "{}")
             values=last.get("candidate",{}).get("objective_values",[])
-            if values and abs(values[0]-expected)<1e-8:return last
+            if values and abs(values[0]-expected)<=atol+rtol*abs(expected):return last
         except (ValueError,TypeError,AttributeError):pass
         time.sleep(.1)
     raise AssertionError(f"Expected objective {expected}, last result {last!r}")
@@ -129,6 +129,17 @@ def main():
                             expect(page.locator("#candidate")).to_have_text("feasible")
                             data=json.loads(page.locator("#result").text_content())
                             assert data["candidate"]["objective_values"][0]<=1 and data["counts"]["objective"]<=4000
+                        elif id.startswith("F10-"):
+                            # Master handoff §9.1: atol=1e-8, rtol=1e-7.
+                            # Independently check the original unit disk and analytic vector.
+                            data=objective(page,-1,atol=1e-8,rtol=1e-7)
+                            assert data["candidate_state"]=="feasible"
+                            x,y=data["candidate"]["x"]
+                            assert abs(x-1)<=1e-7 and abs(y)<=1e-7
+                            residual=max(0.0,x*x+y*y-1.0)
+                            assert residual<=1e-8+1e-7*max(1.0,x*x+y*y)
+                            assert abs(data["candidate"]["objective_values"][0]+x)<=1e-8
+                            assert data["claim"] in ("feasible_only","local_stationary")
                         else:objective(page,expected)
                         expect(page.locator("#figure")).to_be_visible(timeout=30000)
                     timings.append({"fixture":id,"wall_seconds":time.perf_counter()-start})
