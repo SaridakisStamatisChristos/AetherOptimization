@@ -43,11 +43,13 @@ def main():
                 else:external.append(r.request.url);r.abort()
             page.route("**/*",route)
             try:
+                started=time.perf_counter()
                 response=page.goto(url)
                 assert response is not None and response.ok
                 csp=response.headers.get("content-security-policy","")
                 assert "script-src 'self'" in csp and "'unsafe-eval'" not in csp
                 expect(page.locator("#status")).to_have_text("Ready",timeout=30000)
+                ui_timings={"cold_load_seconds":time.perf_counter()-started}
                 expect(page.locator("#gallery")).to_have_value("F01-production")
                 assert page.locator("#objectives .editcard").count()>=1
                 assert page.locator("#rows .editcard").count()>=1
@@ -64,8 +66,10 @@ def main():
                 assert metrics["cssContentSize"]["width"]<=metrics["cssLayoutViewport"]["clientWidth"]+1,metrics
                 cdp.detach()
                 field=page.locator("#rows .editcard").first.get_by_label("upper",exact=True)
+                started=time.perf_counter()
                 field.fill("3");field.press("Tab")
                 expect(page.locator("#status")).to_contain_text("historical")
+                ui_timings["edit_response_seconds"]=time.perf_counter()-started
                 page.click("#solve")
                 expect(page.locator("#history option")).to_have_count(2,timeout=35000)
                 second=objective(page,8)
@@ -73,6 +77,8 @@ def main():
                 page.locator("#history").select_option(index=0);page.click("#inspect")
                 restored=objective(page,10)
                 assert restored["model_hash"]==first["model_hash"]
+                expect(page.locator("#summarymodel")).to_contain_text("historical")
+                expect(page.locator("#summaryobjective")).to_contain_text("10")
                 page.locator("#plot").select_option("feasible-region")
                 page.click("#inspectplot")
                 expect(page.locator("#interactive")).to_be_visible(timeout=30000)
@@ -115,6 +121,13 @@ def main():
                         expect(page.locator("#experimentview")).to_be_visible(timeout=10000)
                         data=json.loads(page.locator("#experiment").text_content())
                         assert isinstance(data,dict) and data
+                        if method=="pareto":
+                            assert data["nondominated"]==[0,1,2]
+                            assert [p["original_feasibility"]["objective_values"] for p in data["points"]]==[[1,0],[.5,.5],[0,1]]
+                            page.locator("#experimentpoint").select_option(index=1)
+                            expect(page.locator("#experimentdetail")).to_contain_text("original_feasibility")
+                        else:
+                            assert [p["result"]["candidate"]["objective_values"][0] for p in data["runs"]]==[3,6,8,10,12]
                         page.screenshot(path=str(a.output/(id+".png")),full_page=True)
                     else:
                         page.locator("#method").select_option(method)
@@ -142,7 +155,57 @@ def main():
                             assert data["claim"] in ("feasible_only","local_stationary")
                         else:objective(page,expected)
                         expect(page.locator("#figure")).to_be_visible(timeout=30000)
+                        if id.startswith("F06-"):
+                            integer_result=objective(page,1)
+                            page.click("#relax")
+                            expect(page.locator("#status")).to_contain_text("Explicit continuous relaxation opened")
+                            relaxed=json.loads(page.locator("#model").input_value())
+                            assert relaxed["variables"][0]["kind"]=="continuous"
+                            assert relaxed["metadata"]["aether.derivation"]["parent_hash"]==integer_result["model_hash"]
+                            page.click("#solve")
+                            expect(page.locator("#history option")).to_have_count(before+2,timeout=45000)
+                            objective(page,1.5)
+                            expect(page.locator("#figure")).to_be_visible(timeout=30000)
+                        if id.startswith("F13-"):
+                            page.locator("#reducedmotion").check()
+                            page.click("#play")
+                            expect(page.locator("#status")).to_have_text("Manual timeline enabled")
+                            page.locator("#timeline").focus();page.keyboard.press("End")
+                            expect(page.locator("#event")).to_contain_text('"kind": "status"')
                     timings.append({"fixture":id,"wall_seconds":time.perf_counter()-start})
+                # Build a new LP through actual form controls, not by opening F01.
+                page.click("#blank")
+                expect(page.locator("#model")).to_have_value(re.compile(r'"id"\s*:\s*"new-model"'))
+                page.click("#add")
+                for field in page.locator("#variables .variable").all():
+                    f=field.get_by_label("lower",exact=True);f.fill("0");f.press("Tab")
+                page.locator("#objectives .editcard").first.get_by_label("Sense",exact=True).select_option("max")
+                f=page.locator("#objectives .editcard").first.get_by_label("Coefficients (JSON)",exact=True);f.fill("[3,2]");f.press("Tab")
+                for coefficients,limit in [("[1,1]","4"),("[1,0]","2"),("[0,1]","3")]:
+                    page.click("#addlin")
+                    row=page.locator("#rows .editcard").last
+                    f=row.get_by_label("Coefficients (dense or sparse JSON)",exact=True);f.fill(coefficients);f.press("Tab")
+                    f=row.get_by_label("upper",exact=True);f.fill(limit);f.press("Tab")
+                page.click("#validate")
+                expect(page.locator("#status")).to_have_text("Model validated")
+                before=page.locator("#history option").count()
+                page.locator("#method").select_option("highs-lp")
+                page.click("#solve")
+                expect(page.locator("#history option")).to_have_count(before+1,timeout=45000)
+                objective(page,10)
+                expect(page.locator("#figure")).to_be_visible(timeout=30000)
+                # Preview and reimport a neutral CSV without altering the model until applied.
+                page.locator("summary").filter(has_text="Coefficient CSV").click()
+                with page.expect_download() as downloaded:page.click("#exportcsv")
+                downloaded.value.save_as(a.output/"model.csv")
+                page.locator("#csvfile").set_input_files(a.output/"model.csv")
+                expect(page.locator("#applycsv")).to_be_enabled()
+                page.click("#applycsv")
+                expect(page.locator("#status")).to_have_text("Validated coefficient table applied")
+                page.locator("#model").fill(json.dumps({"schema_version":"1.0","id":"bad","revision":1,"title":"bad","variables":[{"id":"x","name":"x","kind":"continuous","lower":0,"upper":1}],"objectives":[{"id":"f","sense":"min","kind":"expression","expression":"__import__('os')"}]}))
+                page.click("#validate")
+                expect(page.locator("#errors")).to_contain_text("unsupported AST node")
+                (a.output/"ui-latency.json").write_text(json.dumps(ui_timings,indent=2),encoding="utf-8")
                 (a.output/"gallery-browser-timings.json").write_text(json.dumps(timings,indent=2),encoding="utf-8")
                 (a.output/"gallery-loaded.json").write_text(json.dumps(ids),encoding="utf-8")
                 assert not external,external

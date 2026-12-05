@@ -11,7 +11,7 @@ from fastapi import FastAPI,HTTPException,Request
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from .gallery import examples,load_example
 from .model import ProblemSpec,SolveRequest,strict_loads
-from .solver import capabilities
+from .solver import capabilities,auto,compatible
 from .jobs import JobManager
 from .render import figure_bytes,plot_data
 from .project import pack_run,unpack_run
@@ -81,6 +81,10 @@ def create_app(port=8767):
             p=ProblemSpec.model_validate(body["model"]);req=SolveRequest.model_validate(body.get("request",{}))
             kind=body.get("kind","solve")
             if kind not in ("solve","pareto","sweep","compare"):raise ValueError("unsupported job kind")
+            if kind=="solve":
+                method=auto(p) if req.method_id=="auto" else req.method_id
+                reason=compatible(p,method)
+                if reason:raise ValueError(reason)
             return {"id":manager.submit(p,req,kind,body.get("options",{}))}
         except (ValueError,KeyError,TypeError) as exc:raise HTTPException(422,str(exc))
         except RuntimeError as exc:raise HTTPException(429,str(exc))

@@ -62,7 +62,8 @@ def plot_data(p,r,kind="convergence",samples=81,*,axes=None,fixed=None):
     def coordinates(j):
         a,b,clipped=_extent(p,r,j)
         if p.variables[j].kind!="continuous":
-            lo,hi=math.ceil(a),math.floor(b)
+            v=p.variables[j];lower,upper=v.bounds
+            lo,hi=math.ceil(max(a,lower) if lower is not None else a),math.floor(min(b,upper) if upper is not None else b)
             if lo>hi:raise ValueError("no integer in display interval")
             # Enumerate a bounded discrete set; never paint interpolated fractions as integers.
             if hi-lo+1<=samples:arr=np.arange(lo,hi+1,dtype=float)

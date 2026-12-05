@@ -232,7 +232,7 @@ function showSummary(result,sourceModel,historical){
    const el=$(id);el.replaceChildren();if(!rows.length)return;
    const table=document.createElement("table"),thead=document.createElement("thead"),tr=document.createElement("tr");
    head.forEach(label=>{const th=document.createElement("th");th.textContent=label;th.scope="col";tr.append(th)});thead.append(tr);table.append(thead);
-   const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(value=>{const td=document.createElement("td");td.textContent=value??"—";tr.append(td)});body.append(tr)});table.append(body);el.append(table);
+   const body=document.createElement("tbody");rows.slice(0,250).forEach(row=>{const tr=document.createElement("tr");row.forEach(value=>{const td=document.createElement("td");td.textContent=value??"—";tr.append(td)});body.append(tr)});table.append(body);el.append(table);if(rows.length>250){const notice=document.createElement("p");notice.textContent="Showing 250 of "+rows.length+" rows; publication export retains complete data.";el.append(notice)}
  };
  makeTable("decisiontable",["Variable","Value","Unit"],result?.candidate?.x?.map((v,i)=>[sourceModel?.variables?.[i]?.id??i,v,sourceModel?.variables?.[i]?.unit])??[]);
  makeTable("residualtable",["Constraint","Side","Activity","Limit","Violation","Tolerance","State"],(result?.feasibility?.rows??[]).map(r=>[r.id,r.side,r.value,r.limit,r.violation,r.tolerance,r.passed?"Pass":"Violation"]));
