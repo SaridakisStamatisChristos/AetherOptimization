@@ -17,6 +17,6 @@ aetheropt = "aetheroptimization.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 [tool.setuptools.package-data]
-aetheroptimization = ["examples/*.json", "static/*"]
+aetheroptimization = ["examples/*.json", "static/*", "schemas/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
